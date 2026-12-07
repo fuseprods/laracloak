@@ -5,12 +5,12 @@
         <h1>{{ auth()->user()->role === 'admin' ? __('Credentials') : __('My Credentials') }}</h1>
         <div class="user-menu">
             <a href="{{ route('panel.credentials.create') }}" class="btn btn-primary">
-                <span>➕</span> {{ __('Add Credential') }}
+                <span aria-hidden="true">＋</span> {{ __('Add Credential') }}
             </a>
         </div>
     </div>
 
-    <div class="content-section full-width">
+    <div class="content-section full-width ui-directory">
         <div class="table-container">
             <table>
                 <thead>
@@ -26,7 +26,7 @@
                     @forelse($credentials as $credential)
                         <tr>
                             <td style="font-weight: 500;">
-                                {{ $credential->name }}
+                                <div class="table-name"><x-interface-icon name="key" tone="amber" /> {{ $credential->name }}</div>
                                 @if ($credential->is_personal)
                                     <div class="text-muted">
                                         {{ __('Personal credential') }}
@@ -37,8 +37,7 @@
                                 @endif
                             </td>
                             <td>
-                                <span class="badge"
-                                    style="background: rgba(16, 185, 129, 0.1); color: #10b981; text-transform: uppercase;">
+                                <span class="badge badge-credential">
                                     {{ $credential->type }}
                                 </span>
                             </td>
@@ -56,7 +55,7 @@
                                 {{ $credential->created_at->format('M d, Y') }}
                             </td>
                             <td>
-                                <div style="display: flex; gap: 0.75rem;">
+                                <div class="table-actions">
                                     <a href="{{ route('panel.credentials.edit', $credential) }}" class="btn btn-sm btn-primary">
                                         {{ __('Edit') }}
                                     </a>
@@ -85,7 +84,7 @@
         </div>
 
         <div style="margin-top: 1.5rem;">
-            {{ $credentials->links() }}
+            {{ $credentials->withQueryString()->links() }}
         </div>
     </div>
 @endsection

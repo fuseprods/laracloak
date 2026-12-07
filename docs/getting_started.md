@@ -74,6 +74,12 @@ Sign in with the email and password configured for the first administrator.
 
 ![Placeholder: Login screen screenshot](./assets/login_screen.png)
 
+## Optional web installer
+
+For a new installation, prepare an empty MySQL or MariaDB schema, install the locked dependencies and build the frontend. The web server must serve `public/` over HTTPS. On the server, generate 32 random bytes as 64 lowercase hexadecimal characters and save them in `storage/app/private/install.key`. Limit read access to the operator and PHP process.
+
+Open `/lc-install.php` and enter the token in the form within 30 minutes. Test the connection and then enter the initial administrator details. The installer uses the project's migrations and seeder. Once setup completes, the token expires and the installer closes. If a failure leaves tables behind, inspect the schema before retrying with an empty one.
+
 ## 🌐 Shared Hosting Installation
 
 If you are installing Laracloak on a shared hosting (cPanel, Plesk, etc.), it is essential to correctly configure the **Document Root**.

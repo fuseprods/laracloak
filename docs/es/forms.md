@@ -2,6 +2,8 @@
 
 Los Formularios en Laracloak permiten capturar datos del usuario y enviarlos de forma segura a un servicio upstream (como n8n, Make o un API propia) sin exponer la URL de destino ni las credenciales.
 
+Usa el editor para configurar y probar la conexión, distribuir los campos y definir la publicación y los permisos. **Avanzado (JSON)** permite editar directamente esa configuración. Puedes volver al editor visual después de aplicar un JSON válido.
+
 ## Estructura de Configuración (JSON)
 
 El campo "UI Configuration" define cómo se renderiza el formulario.

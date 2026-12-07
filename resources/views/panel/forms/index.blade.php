@@ -5,16 +5,16 @@
         <h1>{{ __('Form Management') }}</h1>
         <div class="user-menu">
             <a href="{{ route('panel.forms.create') }}" class="btn btn-primary">
-                <span>➕</span> {{ __('Create Form') }}
+                <span aria-hidden="true">＋</span> {{ __('Create Form') }}
             </a>
         </div>
     </div>
 
-    <div class="content-section full-width">
+    <div class="content-section full-width ui-directory">
         <form method="GET" action="{{ route('panel.forms.index') }}"
             style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
             <div style="flex: 1;">
-                <input type="text" name="search" placeholder="{{ __('Search forms by slug or destination...') }}"
+                <input type="text" name="search" aria-label="{{ __('Search') }}" placeholder="{{ __('Search forms by slug or destination...') }}"
                     value="{{ request('search') }}">
             </div>
             <button type="submit" class="btn btn-primary">{{ __('Search') }}</button>
@@ -34,7 +34,7 @@
                     @forelse($forms as $form)
                         <tr>
                             <td style="font-weight: 500;">
-                                <div>{{ $form->slug }}</div>
+                                <div class="table-name"><x-interface-icon name="form" tone="iris" /> <div>{{ $form->slug }}</div></div>
                                 <small style="color: var(--text-muted); font-family: monospace;">
                                     <a href="{{ route('front.show', $form->slug) }}" target="_blank"
                                         style="color: inherit; text-decoration: none;">
@@ -47,13 +47,13 @@
                             </td>
                             <td>
                                 @if($form->is_published)
-                                    <span class="badge badge-admin">{{ __('Published') }}</span>
+                                    <span class="badge badge-published">{{ __('Published') }}</span>
                                 @else
-                                    <span class="badge badge-user">{{ __('Draft') }}</span>
+                                    <span class="badge badge-draft">{{ __('Draft') }}</span>
                                 @endif
                             </td>
                             <td>
-                                <div style="display: flex; gap: 0.75rem;">
+                                <div class="table-actions">
                                     <a href="{{ route('front.show', $form->slug) }}" target="_blank" class="btn btn-sm"
                                         style="background: var(--bg-dark); border: 1px solid var(--border);">
                                         {{ __('Preview') }}
@@ -84,7 +84,7 @@
         </div>
 
         <div style="margin-top: 1.5rem;">
-            {{ $forms->links() }}
+            {{ $forms->withQueryString()->links() }}
         </div>
     </div>
 @endsection

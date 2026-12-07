@@ -5,19 +5,19 @@
         <h1>{{ __('User Management') }}</h1>
         <div class="user-menu">
             <a href="{{ route('panel.users.create') }}" class="btn btn-primary">
-                <span>➕</span> {{ __('Create User') }}
+                <span aria-hidden="true">＋</span> {{ __('Create User') }}
             </a>
         </div>
     </div>
 
-    <div class="content-section full-width">
+    <div class="content-section full-width ui-directory">
         <form method="GET" action="{{ route('panel.users') }}" style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
             <div style="flex: 1;">
-                <input type="text" name="search" placeholder="{{ __('Search by name or email...') }}"
+                <input type="text" name="search" aria-label="{{ __('Search') }}" placeholder="{{ __('Search by name or email...') }}"
                     value="{{ request('search') }}">
             </div>
             <div style="width: 200px;">
-                <select name="role" onchange="this.form.submit()">
+                <select name="role" aria-label="{{ __('Role') }}" onchange="this.form.submit()">
                     <option value="">{{ __('All Roles') }}</option>
                     <option value="admin" {{ request('role') == 'admin' ? 'selected' : '' }}>{{ __('Admin') }}</option>
                     <option value="editor" {{ request('role') == 'editor' ? 'selected' : '' }}>{{ __('Editor') }}</option>
@@ -41,7 +41,7 @@
                     @foreach($users as $user)
                         <tr>
                             <td style="font-weight: 500;">
-                                <div>{{ $user->name }}</div>
+                                <div class="table-name"><x-interface-icon name="users" tone="blue" /> <div>{{ $user->name }}</div></div>
                             </td>
                             <td style="color: var(--text-muted);">{{ $user->email }}</td>
                             <td>
@@ -53,7 +53,7 @@
                                 {{ $user->created_at->format('M d, Y') }}
                             </td>
                             <td>
-                                <div style="display: flex; gap: 0.75rem;">
+                                <div class="table-actions">
                                     <a href="{{ route('panel.users.edit', $user) }}" class="btn btn-sm btn-primary">
                                         {{ __('Edit') }}
                                     </a>

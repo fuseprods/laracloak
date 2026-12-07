@@ -1,7 +1,7 @@
 @props(['config', 'slug'])
 
 <div class="glass-card container-sm mx-auto">
-    <h1 class="text-center mb-2">{{ $config['title'] ?? 'Untitled Form' }}</h1>
+    <h1 class="screen-title text-center mb-2">{{ $config['title'] ?? __('Untitled Form') }}</h1>
     @if(isset($config['description']))
         <p class="subtitle text-center">{{ $config['description'] }}</p>
     @endif
@@ -40,7 +40,9 @@
         }
     @endphp
 
-    <form id="dynamic-form" data-slug="{{ $slug }}">
+    <form id="dynamic-form" data-slug="{{ $slug }}" data-endpoint="{{ route('front.proxy', $slug) }}"
+        data-download-label="{{ __('Download File') }}" data-response-label="{{ __('Upstream response') }}"
+        data-redirect-label="{{ __('Redirecting...') }}" data-error-label="{{ __('An error occurred while communicating with the service.') }}">
         <div id="form-error" class="alert alert-error" style="display: none;"></div>
         <div id="form-success" class="alert alert-success" style="display: none;"></div>
 

@@ -2,18 +2,9 @@
 
 @section('title_suffix', ' - Login')
 
-@push('styles')
-    <style>
-        #login-card {
-            max-width: 700px !important;
-            width: 100%;
-        }
-    </style>
-@endpush
-
 @section('content')
-    <div class="container py-16 flex justify-center items-center" style="flex: 1;">
-        <div class="glass-card" id="login-card">
+        <div class="auth-interface" id="login-card">
+          <section>
             <div class="text-center mb-8">
                 <h1>{{ __('Welcome Back!') }}</h1>
                 <p class="subtitle" style="margin-bottom: 0;">{{ __('Please login to your account') }}</p>
@@ -29,19 +20,19 @@
                 </div>
             @endif
 
-            <form method="POST" action="/login">
+            <form method="POST" action="{{ route('login') }}">
                 @csrf
 
                 <div class="form-group">
                     <label class="form-label" for="email">{{ __('Email Address') }}</label>
                     <input type="email" id="email" name="email" class="form-control" value="{{ old('email') }}"
-                        placeholder="{{ __('Email Address') }}" required autofocus>
+                        placeholder="{{ __('Email Address') }}" autocomplete="username" required autofocus>
                 </div>
 
                 <div class="form-group">
                     <label class="form-label" for="password">{{ __('Password') }}</label>
                     <input type="password" id="password" name="password" class="form-control"
-                        placeholder="{{ __('Password') }}" required>
+                        placeholder="{{ __('Password') }}" autocomplete="current-password" required>
                 </div>
 
                 <div class="flex items-center mb-4" style="gap: 0.5rem;">
@@ -54,6 +45,9 @@
                     <button type="submit" class="btn btn-primary btn-block">{{ __('Login') }}</button>
                 </div>
             </form>
+          </section>
+          <div class="interface-banner-art" aria-hidden="true">
+            <img src="{{ asset('images/portada-escudo.webp') }}" alt="">
+          </div>
         </div>
-    </div>
 @endsection

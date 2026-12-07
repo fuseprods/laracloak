@@ -1,71 +1,71 @@
-# Unified Design System
+# Design system
 
-This document outlines the strategic structure for the application's visual identity, bridging the gap between the Front Office (Guest/Landing) and the Back Office (Panel).
+The approved visual reference is `mockups/interfaz/`. Its screens, styles and interactions live in `views.js`, `ui.css` and `app.js`. Compare each production screen against this composition, including the user portal, administration screens and editor.
 
-## 1. Design Tokens (CSS Variables)
+## Agreed design
 
-All styles MUST use these variables to ensure theme consistency. Hardcoded hex values are forbidden outside of the `:root` definitions.
+The December 8, 2026 review records the decisions made while building and integrating the mockups.
 
-| Category | Token | Description |
-| :--- | :--- | :--- |
-| **Surfaces** | `--bg-body` | Main background of the application. |
-| | `--bg-card` | Background for cards and elevated panels. |
-| | `--bg-input` | Background for form inputs. |
-| | `--bg-table-header` | Background for table headers. |
-| **Text** | `--text-main` | Primary text color. |
-| | `--text-muted` | Secondary/de-emphasized text color. |
-| | `--text-brand` | Color used for logos and branding. |
-| **Brand** | `--primary` | Main accent color (e.g., Purple). |
-| | `--primary-hover` | Darker/Brighter variant for hover states. |
-| | `--primary-glow` | Subtle shadow/glow color for buttons. |
-| **Feedback** | `--success`, `--danger`, `--warning` | Standard status colors. |
-| **Borders** | `--border` | Default border color. |
-| | `--border-focus` | Border color when an element is focused. |
-| **Effects** | `--glass-blur` | Blur amount for glassmorphic elements (0 for Non-Glass). |
-| | `--shadow-lg` | Standard elevation shadow. |
+- Keep the artistic cloak home composition, final logo and versioned images.
+- Use the GitHub icon in the contribution CTA and retain the website copyright.
+- Give the user portal a welcome card, application search and three columns of application cards with outline icons.
+- Use dark staff navigation, header search, large headings, compact actions and shared form and table dimensions.
+- Keep the dashboard test request above the response schema, grid and properties columns. Preserve drag and drop, preview and JSON round trips.
+- Keep the cloak parallax 404. Use the custom 500 in production with debugging disabled.
+- Use pinned asset and library versions, with the agreed one-week cooldown except justified security fixes.
 
-## 2. Shared Components
+## Shared implementation
 
-### Surfaces
-- **`.card`**: The base container for content. Supports `.glass-card` variant.
-- **`.stat-card`**: Optimized for dashboard metrics.
+`layouts.base` loads `resources/css/interface.css` and `resources/js/interface.js` through Vite. `layouts.guest` serves the landing, login, portal and published applications. `panel.layout` serves staff screens and profiles.
 
-### Actions
-- **`.btn`**: Base button reset.
-- **`.btn-primary`**: Solid brand color.
-- **`.btn-block`**: Full-width button.
-- **`.btn-link`**: Text only, button behavior.
+`interface.css` adapts the legacy `panel-base.css`. Inspect computed styles when integrating a component because legacy declarations can still affect size, colour and spacing.
 
-### Forms
-- **`.form-control`**: Standard styling for `input`, `select`, and `textarea`.
-- **`.form-label`**: Clean, muted labels.
+| Component | Reference |
+| --- | --- |
+| Typography | Inter, Segoe UI, system-ui, sans-serif, 15 px base, 1.5 line height |
+| Light canvas, text, border | #f7f6fb, #211b32, #e7e2ee |
+| Primary action | #6635be with white text |
+| Header and sidebar | 68 px and 240 px |
+| Buttons | 42 px minimum, 36 px compact, .5 rem icon gap |
+| Screen headings | clamp(2.15rem, 3.8vw, 3.4rem), weight 760, line height 1.04 |
+| Cards | 16 px radius, subtle border and shadow |
+| Inputs | 42 px minimum, 8 px radius |
+| Icons | interface-icon component, 38 px tiles, 32 px in metrics and tables |
 
-## 3. Layout Architecture
+Surface, text, accent and status tokens live in `interface.css` for light, dark and glass themes. Use semantic colours for components. Illustration and navigation keep their artistic treatments.
 
-We will use a tiered layout system to maximize code reuse:
+## Screen inventory
 
-```mermaid
-graph TD
-    Base[layouts.base] --> Guest[layouts.guest]
-    Base --> Panel[layouts.panel]
-    Guest --> Welcome[welcome.blade.php]
-    Guest --> Login[auth.login.blade.php]
-    Panel --> Dashboard[panel.index.blade.php]
-    Panel --> CRUD[panel.users.index.blade.php...]
-```
+| Production screen | Reference and adaptation |
+| --- | --- |
+| Guest / | Landing, versioned artwork, flow, features, enlarging screenshots, contribution and copyright |
+| /login | Split login form and illustration with real authentication |
+| Authenticated / | Portal, welcome card, local search and authorised application cards |
+| /panel | Summary, creation links, actual metrics and administrator audit activity |
+| /panel/forms and /panel/dashboards | Directories, shared typography, cells, icons, filters and compact actions |
+| /panel/users, /panel/groups and /panel/categories | Administrative directories retaining actual data and actions |
+| /panel/credentials | Credential directory, semantic colours, personal scope and existing delegations |
+| Create and edit users, groups, categories and credentials | Shared form surfaces, fields, labels, actions and permissions |
+| /panel/users/{user}/permissions | Permission sections, multiple selection and shared controls |
+| Create and edit forms and dashboards | Response schema, grid, properties, request testing and preview |
+| /profile | Account and appearance columns, stacked on mobile |
+| /front/{slug} | Form or dashboard rendered from its actual configuration |
+| HTTP errors | Agreed cloak composition |
 
-### `layouts.base`
-- Master HTML structure.
-- Injects dynamic CSS links based on `AssetController`.
-- Handles `<meta>` tags and CSRF.
-- Includes common scripts (e.g., Tom Select).
+The summary shows publication percentages and the five most recently updated pages the user can edit, using the existing permission scope. It also retains the controller's existing indicators. Actual directory columns and actions may differ from the demonstration's fictional records.
 
-### `layouts.guest` (Front Office)
-- Extends `base`.
-- Sets `theme-dark` by default (unless user is logged in).
-- Horizontal navigation or minimal header.
+Historical `panel/pages/*` templates also contain shared partials. Current editor routes enter through `forms` and `dashboards`.
 
-### `layouts.panel` (Back Office)
-- Extends `base`.
-- Sidebar + Header + Main content structure.
-- User-specific theme from DB.
+## Dialogs
+
+Gallery, search and preview dialogs use `position: fixed; inset: 0; margin: auto` to centre them. Maximum height and internal scrolling accommodate small windows.
+
+Escape, the close button and a complete click on the outside backdrop dismiss a dialog. Starting a pointer gesture inside and finishing outside keeps it open. The delegated handler in `interface.js` covers dynamically created dialogs. The column and layout picker retains its own outside-click handler.
+
+## Visual verification
+
+Compare prototype and Blade in the same browser, viewport, theme, language and equivalent data. Check computed fonts, colours, icons, wrapping, dimensions, spacing and interaction states. Cover desktop and 320, 390, 768 and 1024 px windows, scrolling tables and mobile navigation.
+
+Check geometric dialog centring, dismissal, inside clicks and pointer drags ending outside. Use fictional data in screenshots. Record pending functional differences and assess fidelity across screens.
+
+Build checks are `npm run build` and `npm run docs:build`. Render and error tests complement browser verification.

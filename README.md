@@ -105,3 +105,5 @@ See [AGENTS.md](AGENTS.md) for repository workflows, checks and agent setup. Use
 
 ## 📄 License
 This project is open source software under the [MIT](https://opensource.org/licenses/MIT) license.
+
+The browser bundles include Apache ECharts and Tom Select under Apache 2.0. Their notices are included in [public/notices](public/notices). The landing page artwork is identified separately by the website copyright.

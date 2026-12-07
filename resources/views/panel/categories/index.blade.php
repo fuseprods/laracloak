@@ -5,16 +5,16 @@
         <h1>{{ __('Page Categories') }}</h1>
         <div class="user-menu">
             <a href="{{ route('panel.categories.create') }}" class="btn btn-primary">
-                <span>➕</span> {{ __('Create Category') }}
+                <span aria-hidden="true">＋</span> {{ __('Create Category') }}
             </a>
         </div>
     </div>
 
-    <div class="content-section full-width">
+    <div class="content-section full-width ui-directory">
         <form method="GET" action="{{ route('panel.categories.index') }}"
             style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
             <div style="flex: 1;">
-                <input type="text" name="search" placeholder="{{ __('Search categories by name or description...') }}"
+                <input type="text" name="search" aria-label="{{ __('Search') }}" placeholder="{{ __('Search categories by name or description...') }}"
                     value="{{ request('search') }}">
             </div>
             <button type="submit" class="btn btn-primary">{{ __('Search') }}</button>
@@ -33,7 +33,7 @@
                 <tbody>
                     @foreach($categories as $category)
                         <tr>
-                            <td style="font-weight: 600;">{{ $category->name }}</td>
+                            <td style="font-weight: 600;"><span class="table-name"><x-interface-icon name="folder" tone="amber" /> {{ $category->name }}</span></td>
                             <td style="color: var(--text-muted);">{{ $category->description ?? __('No description') }}</td>
                             <td>
                                 <span class="badge badge-admin">
@@ -41,7 +41,7 @@
                                 </span>
                             </td>
                             <td>
-                                <div style="display: flex; gap: 0.75rem;">
+                                <div class="table-actions">
                                     <a href="{{ route('panel.categories.edit', $category) }}" class="btn btn-sm btn-primary">
                                         {{ __('Edit / Permissions') }}
                                     </a>
@@ -62,7 +62,7 @@
         </div>
 
         <div style="margin-top: 1.5rem;">
-            {{ $categories->links() }}
+            {{ $categories->withQueryString()->links() }}
         </div>
     </div>
 @endsection

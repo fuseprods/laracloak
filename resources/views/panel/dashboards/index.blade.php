@@ -5,16 +5,16 @@
         <h1>{{ __('Dashboard Management') }}</h1>
         <div class="user-menu">
             <a href="{{ route('panel.dashboards.create') }}" class="btn btn-primary">
-                <span>➕</span> {{ __('Create Dashboard') }}
+                <span aria-hidden="true">＋</span> {{ __('Create Dashboard') }}
             </a>
         </div>
     </div>
 
-    <div class="content-section full-width">
+    <div class="content-section full-width ui-directory">
         <form method="GET" action="{{ route('panel.dashboards.index') }}"
             style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
             <div style="flex: 1;">
-                <input type="text" name="search" placeholder="{{ __('Search dashboards by slug or source...') }}"
+                <input type="text" name="search" aria-label="{{ __('Search') }}" placeholder="{{ __('Search dashboards by slug or source...') }}"
                     value="{{ request('search') }}">
             </div>
             <button type="submit" class="btn btn-primary">{{ __('Search') }}</button>
@@ -35,7 +35,7 @@
                     @forelse($dashboards as $dashboard)
                         <tr>
                             <td style="font-weight: 500;">
-                                <div>{{ $dashboard->slug }}</div>
+                                <div class="table-name"><x-interface-icon name="chart" tone="teal" /> <div>{{ $dashboard->slug }}</div></div>
                                 <small style="color: var(--text-muted); font-family: monospace;">
                                     <a href="{{ route('front.show', $dashboard->slug) }}" target="_blank"
                                         style="color: inherit; text-decoration: none;">
@@ -47,19 +47,19 @@
                                 {{ $dashboard->upstream_method }} {{ Str::limit($dashboard->destination_url, 30) }}
                             </td>
                             <td>
-                                <span class="badge" style="background: rgba(16, 185, 129, 0.1); color: #10b981;">
+                                <span class="badge badge-credential">
                                     {{ $dashboard->refresh_rate ?? 60 }}s
                                 </span>
                             </td>
                             <td>
                                 @if($dashboard->is_published)
-                                    <span class="badge badge-admin">{{ __('Published') }}</span>
+                                    <span class="badge badge-published">{{ __('Published') }}</span>
                                 @else
-                                    <span class="badge badge-user">{{ __('Draft') }}</span>
+                                    <span class="badge badge-draft">{{ __('Draft') }}</span>
                                 @endif
                             </td>
                             <td>
-                                <div style="display: flex; gap: 0.75rem;">
+                                <div class="table-actions">
                                     <a href="{{ route('front.show', $dashboard->slug) }}" target="_blank" class="btn btn-sm"
                                         style="background: var(--bg-dark); border: 1px solid var(--border);">
                                         {{ __('Preview') }}
@@ -90,7 +90,7 @@
         </div>
 
         <div style="margin-top: 1.5rem;">
-            {{ $dashboards->links() }}
+            {{ $dashboards->withQueryString()->links() }}
         </div>
     </div>
 @endsection

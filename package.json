@@ -27,5 +27,9 @@
         "vitepress": {
             "vite": "6.4.6"
         }
+    },
+    "dependencies": {
+        "echarts": "6.1.0",
+        "tom-select": "2.7.0"
     }
 }

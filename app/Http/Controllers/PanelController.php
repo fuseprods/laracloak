@@ -17,7 +17,12 @@ class PanelController extends Controller
      */
     public function index()
     {
+        $editablePages = Page::accessibleTo(auth()->user(), 'can_edit');
+        $publication = (clone $editablePages)->selectRaw('COUNT(*) as total, COALESCE(SUM(is_published), 0) as published')->first();
         $stats = [
+            'publication_total' => (int) $publication->total,
+            'publication_published' => (int) $publication->published,
+            'recent_pages' => (clone $editablePages)->latest('updated_at')->limit(5)->get(),
             'users' => User::count(),
             'admins' => User::where('role', 'admin')->count(),
             'pages' => Page::count(),

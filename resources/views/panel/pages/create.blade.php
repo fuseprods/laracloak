@@ -235,8 +235,7 @@
                 @enderror
             </div>
             
-            <link rel="stylesheet" href="{{ route('panel.assets.page-builder.css') }}?v={{ time() }}">
-            <script src="{{ route('panel.assets.page-builder.js') }}?v={{ time() }}"></script>
+            @vite(['resources/css/panel/page-builder.css', 'resources/js/panel/page-builder.js'])
             <script>
                 document.addEventListener('DOMContentLoaded', function() {
                     const container = document.getElementById('visual-builder-container');

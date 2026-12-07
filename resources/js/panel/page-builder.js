@@ -1,3 +1,5 @@
+import { readDashboardValue, WidgetRenderer } from '../dashboard-widgets.js';
+
 /**
  * Page Builder - Visual Composer-Style Editor
  * 
@@ -5,7 +7,7 @@
  * without writing JSON manually.
  */
 
-class PageBuilder {
+export class PageBuilder {
     constructor(container, options = {}) {
         this.container = container;
         this.pageType = options.pageType || 'dashboard';
@@ -19,6 +21,8 @@ class PageBuilder {
         this.activePaletteTab = 'schema';
         this.expandedSchemaPaths = new Set();
         this.selectedWidget = null;
+        this.movingWidget = null;
+        this.originalConfig = {};
 
         this.widgetTypes = this.pageType === 'dashboard'
             ? this.getDashboardWidgetTypes()
@@ -70,12 +74,14 @@ class PageBuilder {
     init() {
         this.render();
         this.loadConfig(this.initialConfig);
+        this.renderPalette();
         this.bindEvents();
     }
 
     render() {
+        const dashboard = this.pageType === 'dashboard';
         this.container.innerHTML = `
-            <div class="page-builder">
+            <div class="page-builder ${dashboard ? 'pb-dashboard' : ''}">
                 <div class="pb-header">
                     <div class="pb-title-group">
                         <label for="pb-title">📄 ${this.pageType === 'dashboard' ? this.__('Dashboard Title') : this.__('Form Title')}</label>
@@ -93,14 +99,15 @@ class PageBuilder {
                     ` : ''}
                 </div>
                 
-                <div class="pb-palette" id="pb-palette" style="display: none;">
+                <div class="pb-workspace">
+                <div class="pb-palette" id="pb-palette" ${dashboard ? '' : 'hidden'}>
                     <div class="pb-palette-header">
                         <span>📦 ${this.__('Available Input')}</span>
                         <span class="pb-palette-hint">${this.__('Drag a field to a widget or click to assign it')}</span>
                     </div>
                     <div class="pb-palette-tabs" id="pb-palette-tabs">
-                        <button type="button" class="pb-palette-tab active" data-tab="schema">${this.__('Schema')}</button>
-                        <button type="button" class="pb-palette-tab" data-tab="json">${this.__('JSON')}</button>
+                        <button type="button" class="pb-palette-tab active" data-tab="schema" aria-pressed="true">${this.__('Schema')}</button>
+                        <button type="button" class="pb-palette-tab" data-tab="json" aria-pressed="false">${this.__('JSON')}</button>
                     </div>
                     <div class="pb-palette-content">
                         <div class="pb-palette-view active" id="pb-palette-schema"></div>
@@ -108,11 +115,16 @@ class PageBuilder {
                     </div>
                 </div>
                 
+                <section class="pb-canvas" ${dashboard ? `aria-label="${this.__('Grid')}"` : ''}>
+                ${dashboard ? `<div class="pb-column-heading"><h3>${this.__('Grid')}</h3><button type="button" class="btn btn-sm" data-pb-preview>${this.__('Preview')}</button></div><p class="pb-move-status" role="status" hidden></p>` : ''}
                 <div class="pb-rows" id="pb-rows"></div>
                 
                 <button type="button" class="pb-add-row-btn" id="pb-add-row">
                     <span>➕</span> ${this.__('Add Row')}
                 </button>
+                </section>
+                ${dashboard ? '<section class="pb-properties" id="pb-properties"></section>' : ''}
+                </div>
             </div>
         `;
     }
@@ -134,6 +146,29 @@ class PageBuilder {
         this.container.addEventListener('click', (e) => {
             const target = e.target;
 
+            if (target.closest('[data-pb-preview]')) {
+                this.previewDashboard();
+                return;
+            }
+            if (target.closest('[data-pb-move]')) {
+                this.movingWidget = this.movingWidget ? null : this.selectedWidget;
+                this.renderProperties();
+                if (this.movingWidget) this.selectedCell()?.querySelector('button')?.focus();
+                else this.container.querySelector('[data-pb-move]')?.focus();
+                return;
+            }
+            const step = target.closest('[data-pb-shift]');
+            if (step) {
+                const row = step.closest('.pb-row');
+                const index = this.rows.findIndex(item => item.id === row.dataset.rowId);
+                const destination = index + Number(step.dataset.pbShift);
+                [this.rows[index], this.rows[destination]] = [this.rows[destination], this.rows[index]];
+                this.renderRows();
+                this.syncConfig();
+                this.container.querySelector(`[data-row-id="${row.dataset.rowId}"] .pb-structure-btn`)?.focus();
+                return;
+            }
+
             // Delete row
             if (target.closest('.pb-row-delete')) {
                 const rowEl = target.closest('.pb-row');
@@ -143,6 +178,10 @@ class PageBuilder {
 
             // Delete widget
             if (target.closest('.pb-widget-delete')) {
+                if (this.pageType === 'dashboard') {
+                    if (this.selectedWidget) this.deleteWidget(this.selectedWidget.rowId, this.selectedWidget.colIndex);
+                    return;
+                }
                 const widgetEl = target.closest('.pb-widget');
                 const rowId = widgetEl.closest('.pb-row').dataset.rowId;
                 const colIndex = parseInt(widgetEl.dataset.colIndex);
@@ -203,13 +242,15 @@ class PageBuilder {
 
             if (target.classList.contains('pb-widget-type')) {
                 const widgetEl = target.closest('.pb-widget');
-                const rowId = widgetEl.closest('.pb-row').dataset.rowId;
-                const colIndex = parseInt(widgetEl.dataset.colIndex);
+                const rowId = this.pageType === 'dashboard' ? this.selectedWidget?.rowId : widgetEl.closest('.pb-row').dataset.rowId;
+                const colIndex = this.pageType === 'dashboard' ? this.selectedWidget?.colIndex : parseInt(widgetEl.dataset.colIndex);
                 this.changeWidgetType(rowId, colIndex, target.value);
+                if (this.pageType === 'dashboard') this.container.querySelector('#pb-properties .pb-widget-type')?.focus();
             }
 
             // Any setting change
             if (target.classList.contains('pb-widget-setting')) {
+                if (this.pageType === 'dashboard' && target.tagName !== 'INPUT') this.updateDashboardSetting(target);
                 this.syncConfig();
             }
         });
@@ -217,6 +258,7 @@ class PageBuilder {
         // Input changes for settings
         this.container.addEventListener('input', (e) => {
             if (e.target.classList.contains('pb-widget-setting')) {
+                if (this.pageType === 'dashboard' && e.target.tagName === 'INPUT') this.updateDashboardSetting(e.target);
                 this.syncConfig();
             }
         });
@@ -310,6 +352,7 @@ class PageBuilder {
                 return;
             }
 
+            if (!data || !this.container.querySelector('.dragging')) return;
             if (data.type === 'row') {
                 this.handleRowDrop(data, e);
             } else if (data.type === 'widget') {
@@ -366,6 +409,11 @@ class PageBuilder {
         const sourceColId = data.colIndex;
         const targetRowId = targetWidgetEl.closest('.pb-row').dataset.rowId;
         const targetColIndex = parseInt(targetWidgetEl.dataset.colIndex);
+
+        if (this.pageType === 'dashboard') {
+            this.moveDashboardWidget({ rowId: sourceRowId, colIndex: sourceColId }, { rowId: targetRowId, colIndex: targetColIndex });
+            return;
+        }
 
         // Don't drop on itself
         if (sourceRowId === targetRowId && sourceColId === targetColIndex) return;
@@ -434,6 +482,10 @@ class PageBuilder {
     }
 
     loadConfig(config) {
+        this.rows = [];
+        this.originalConfig = config;
+        this.selectedWidget = null;
+        this.movingWidget = null;
         // Set title
         const titleInput = this.container.querySelector('#pb-title');
         titleInput.value = config.title || '';
@@ -445,31 +497,37 @@ class PageBuilder {
         }
 
         const items = isForm ? (config.fields || []) : (config.widgets || []);
-        if (items.length === 0) return;
+        if (items.length === 0) {
+            if (!isForm) this.addRow(3, false);
+            this.renderRows();
+            return;
+        }
 
         let groups = [];
         let currentGroup = [];
         let currentLayout = null;
+        let currentColumns = null;
 
         items.forEach(item => {
             if (item.type === 'break') {
-                groups.push({ items: currentGroup, layout: currentLayout });
+                groups.push({ items: currentGroup, layout: currentLayout, columns: currentColumns });
                 currentGroup = [];
-                currentLayout = item.layout || null;
+                currentLayout = this.validLayout(item.layout);
+                currentColumns = Number.isInteger(item.columns) && item.columns > 0 && item.columns <= 6 ? item.columns : null;
             } else {
                 currentGroup.push(item);
             }
         });
-        groups.push({ items: currentGroup, layout: currentLayout });
+        groups.push({ items: currentGroup, layout: currentLayout, columns: currentColumns });
 
-        groups.forEach((group, index) => {
-            if (group.items.length > 0 || group.layout) {
+        groups.forEach(group => {
+            if (group.items.length > 0 || group.layout || group.columns) {
                 // Determine row columns based on layout or group length (up to 6)
                 let groupSize = 1;
                 if (group.layout) {
-                    groupSize = group.layout.split(' ').length;
+                    groupSize = group.layout.match(/fr/g).length;
                 } else {
-                    groupSize = Math.max(1, Math.min(6, group.items.length));
+                    groupSize = group.columns || Math.max(1, Math.min(6, group.items.length));
                 }
 
                 const row = this.addRow(groupSize, false);
@@ -480,10 +538,187 @@ class PageBuilder {
                         row.widgets[i] = item.type === 'none' ? {} : { ...item };
                     }
                 });
+                if (!isForm) {
+                    for (let offset = groupSize; offset < group.items.length; offset += groupSize) {
+                        const remainder = group.items.slice(offset, offset + groupSize);
+                        const overflow = this.addRow(groupSize, false);
+                        remainder.forEach((item, index) => {
+                            overflow.widgets[index] = item.type === 'none' ? {} : { ...item };
+                        });
+                    }
+                }
             }
         });
 
         this.renderRows();
+    }
+
+    validLayout(layout) {
+        if (typeof layout !== 'string') return null;
+        const normalized = layout.trim().replace(/\s+/g, ' ');
+        const repetition = normalized.match(/^repeat\(([1-6]),\s*((?:\d+(?:\.\d+)?|\.\d+)fr)\)$/);
+        if (repetition) return Array(Number(repetition[1])).fill(repetition[2]).join(' ');
+        return /^(?:\d+(?:\.\d+)?|\.\d+)fr(?: (?:\d+(?:\.\d+)?|\.\d+)fr){0,5}$/.test(normalized) ? normalized : null;
+    }
+
+    selectedCell() {
+        const selection = this.selectedWidget;
+        return selection ? this.container.querySelector(`[data-row-id="${selection.rowId}"] [data-col-index="${selection.colIndex}"]`) : null;
+    }
+
+    moveDashboardWidget(from, to) {
+        const source = this.rows.find(row => row.id === from.rowId);
+        const destination = this.rows.find(row => row.id === to.rowId);
+        if (!source?.widgets[from.colIndex]?.type || !destination?.widgets[to.colIndex]) return;
+
+        [source.widgets[from.colIndex], destination.widgets[to.colIndex]] = [destination.widgets[to.colIndex], source.widgets[from.colIndex]];
+        this.selectedWidget = to;
+        this.movingWidget = null;
+        this.renderRows();
+        this.syncConfig();
+        this.selectedCell()?.querySelector('button')?.focus();
+    }
+
+    suggestWidget(key, value) {
+        const field = key.split('.').at(-1).replace(/[_-]+/g, ' ');
+        const label = field.charAt(0).toUpperCase() + field.slice(1);
+        const suggested = { type: 'kpi', key, label };
+        if (Array.isArray(value)) {
+            if (value.length && value.every(item => typeof item === 'number')) {
+                return { ...suggested, type: 'chart', subtype: 'line' };
+            }
+            if (value.length && value.every(item => item && typeof item === 'object' && typeof item.title === 'string' && 'time' in item)) suggested.type = 'timeline';
+            else if (value.length && value.every(item => typeof item?.message === 'string')) suggested.type = 'log-stream';
+            else suggested.type = 'table';
+        } else if (value && typeof value === 'object') {
+            if (Array.isArray(value.series)) return { ...suggested, type: 'chart', subtype: 'line' };
+            if (Array.isArray(value.history)) suggested.type = 'sparkline';
+            else if (value.status || (value.title && value.message)) suggested.type = 'alert-card';
+        } else if (typeof value === 'number' && /(?:^|\.)(?:progress|progreso)(?:\.|$)/i.test(key)) {
+            suggested.type = 'progress-card';
+        }
+        return suggested;
+    }
+
+    updateDashboardSetting(input) {
+        const selection = this.selectedWidget;
+        const widget = this.rows.find(row => row.id === selection?.rowId)?.widgets[selection.colIndex];
+        if (!widget) return;
+        const key = input.dataset.setting;
+        const value = this.readSetting(input);
+        if (value === '' || (Array.isArray(value) && value.length === 0)) delete widget[key];
+        else widget[key] = value;
+        this.selectedCell()?.querySelector('.pb-cell-select').replaceWith(this.dashboardCellButton(widget, true));
+    }
+
+    dashboardCellButton(widget, selected) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'pb-cell-select';
+        button.setAttribute('aria-pressed', String(selected));
+        if (!widget.type) {
+            const sign = document.createElement('span');
+            sign.setAttribute('aria-hidden', 'true');
+            sign.textContent = '＋';
+            button.append(sign, this.__('Drop a field or select the cell'));
+            return button;
+        }
+
+        const label = document.createElement('strong');
+        label.textContent = widget.label || this.widgetTypes.find(item => item.value === widget.type)?.label || widget.type;
+        const key = document.createElement('small');
+        key.textContent = widget.key || '';
+        const value = document.createElement('span');
+        const raw = readDashboardValue(this.availablePayload, widget.key);
+        const sample = widget.type === 'info' ? widget.value : raw?.value ?? raw?.title ?? raw;
+        if (Array.isArray(sample)) value.textContent = this.__(':count items', { count: sample.length });
+        else if (['string', 'number', 'boolean'].includes(typeof sample)) value.textContent = String(sample).slice(0, 110);
+        else if (widget.key && this.availablePayload !== null && raw === undefined) value.textContent = this.__('Field not found in the response');
+        button.append(label, value, key);
+        return button;
+    }
+
+    renderProperties() {
+        const pane = this.container.querySelector('#pb-properties');
+        if (!pane) return;
+        const selection = this.selectedWidget;
+        const row = this.rows.find(item => item.id === selection?.rowId);
+        const widget = row?.widgets[selection.colIndex];
+        const notice = this.container.querySelector('.pb-move-status');
+        notice.hidden = !this.movingWidget;
+        notice.textContent = this.__('Select the destination cell.');
+        if (!widget) {
+            this.selectedWidget = null;
+            this.movingWidget = null;
+            notice.hidden = true;
+            pane.innerHTML = `<h3>${this.__('Properties')}</h3><p class="pb-empty-note">${this.__('Select a cell to edit its properties.')}</p>`;
+            return;
+        }
+        const type = widget.type || '';
+        const definition = this.widgetTypes.find(item => item.value === type);
+        const options = definition ? this.widgetTypes : [...this.widgetTypes, { label: type, value: type }];
+        const settings = this.renderWidgetSettings(widget, definition?.settings || []);
+
+        pane.innerHTML = `<h3>${this.__('Properties')}</h3><small>${this.__('Row :row · Column :column', { row: this.rows.indexOf(row) + 1, column: selection.colIndex + 1 })}</small>
+            <label for="pb-property-type">${this.__('Widget type')}</label>
+            <select id="pb-property-type" class="pb-widget-type">${options.filter(item => item.value !== 'break').map(item =>
+                `<option value="${this.escapeAttribute(item.value)}" ${item.value === type ? 'selected' : ''}>${this.escapeHtml(item.label)}</option>`).join('')}</select>
+            <div class="pb-widget-settings">${settings}</div>
+            ${type ? `<button type="button" class="btn btn-sm" data-pb-move>${this.__(this.movingWidget ? 'Cancel move' : 'Move to another cell')}</button>
+                <button type="button" class="btn btn-sm btn-danger pb-widget-delete">${this.__('Remove widget')}</button>` : ''}`;
+        pane.querySelectorAll('.pb-setting').forEach((setting, index) => {
+            const input = setting.querySelector('.pb-widget-setting');
+            const label = setting.querySelector('label');
+            if (input && label) {
+                input.id = `pb-property-setting-${index}`;
+                label.htmlFor = input.id;
+            }
+        });
+    }
+
+    previewDashboard() {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'interface-dialog wide pb-preview';
+        dialog.dataset.chartDataLabel = this.__('Chart data');
+        dialog.setAttribute('aria-label', this.__('Preview'));
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'btn';
+        close.textContent = this.__('Close');
+        close.addEventListener('click', () => dialog.close());
+        dialog.append(close);
+        const renderers = [];
+        for (const row of this.rows.filter(item => item.widgets.some(widget => widget.type))) {
+            const grid = document.createElement('div');
+            grid.className = 'dashboard-row';
+            grid.style.setProperty('--layout', this.gridTracks(row));
+            for (const widget of row.widgets) {
+                if (!widget.type) {
+                    grid.append(document.createElement('div'));
+                    continue;
+                }
+                const card = document.createElement('article');
+                card.className = 'portal-card';
+                const title = document.createElement('h3');
+                title.textContent = widget.label || widget.type;
+                const body = document.createElement('div');
+                body.className = 'widget-body';
+                card.append(title, body);
+                grid.append(card);
+                const data = readDashboardValue(this.availablePayload, widget.key);
+                if (widget.type === 'info') body.textContent = widget.value || widget.desc || '';
+                else if (data === undefined) body.textContent = this.__('No data available');
+                else renderers.push({ renderer: new WidgetRenderer(card), widget, data });
+            }
+            dialog.append(grid);
+        }
+        dialog.addEventListener('close', () => {
+            renderers.forEach(entry => entry.renderer.dispose());
+            dialog.remove();
+        }, { once: true });
+        document.body.append(dialog);
+        dialog.showModal();
+        renderers.forEach(({ renderer, widget, data }) => renderer.render(widget, data));
     }
 
     addRow(columns = 2, render = true) {
@@ -516,6 +751,23 @@ class PageBuilder {
         row.columns = columns;
         row.layout = layout;
         row.widgets = Array(columns).fill(null).map((_, i) => oldWidgets[i] || {});
+        if (this.pageType === 'dashboard') {
+            const overflow = oldWidgets.slice(columns);
+            const last = overflow.findLastIndex(widget => !!widget?.type);
+            const selected = this.selectedWidget;
+            if (last >= 0) {
+                const extraRow = this.addRow(last + 1, false);
+                extraRow.widgets = overflow.slice(0, last + 1);
+                this.rows.splice(this.rows.indexOf(row) + 1, 0, this.rows.pop());
+                if (selected?.rowId === rowId && selected.colIndex >= columns && selected.colIndex - columns <= last) {
+                    this.selectedWidget = { rowId: extraRow.id, colIndex: selected.colIndex - columns };
+                }
+            }
+            if (this.selectedWidget?.rowId === rowId && this.selectedWidget.colIndex >= columns) {
+                this.selectedWidget.colIndex = columns - 1;
+            }
+            this.movingWidget = null;
+        }
 
         this.renderRows();
         this.syncConfig();
@@ -526,7 +778,14 @@ class PageBuilder {
         if (!row) return;
 
         const widgetDef = this.widgetTypes.find(w => w.value === type);
-        row.widgets[colIndex] = { type: type };
+        if (this.pageType === 'dashboard') {
+            const current = row.widgets[colIndex];
+            row.widgets[colIndex] = widgetDef?.value
+                ? { type, ...Object.fromEntries(widgetDef.settings.filter(key => Object.hasOwn(current, key)).map(key => [key, current[key]])) }
+                : {};
+        } else {
+            row.widgets[colIndex] = { type };
+        }
 
         this.renderRows();
         this.syncConfig();
@@ -545,13 +804,27 @@ class PageBuilder {
         // Remove previous selection
         this.container.querySelectorAll('.pb-widget.selected').forEach(el => el.classList.remove('selected'));
         widgetEl.classList.add('selected');
-        this.selectedWidget = {
+        const selection = {
             rowId: widgetEl.closest('.pb-row').dataset.rowId,
             colIndex: parseInt(widgetEl.dataset.colIndex)
         };
+        if (this.movingWidget) {
+            this.moveDashboardWidget(this.movingWidget, selection);
+            return;
+        }
+        this.selectedWidget = selection;
+        if (this.pageType === 'dashboard') {
+            this.container.querySelectorAll('.pb-cell-select[aria-pressed="true"]').forEach(button => button.setAttribute('aria-pressed', 'false'));
+            widgetEl.querySelector('.pb-cell-select')?.setAttribute('aria-pressed', 'true');
+            this.renderProperties();
+        }
     }
 
     applyFieldToSelectedWidget(field) {
+        if (this.pageType === 'dashboard' && !this.selectedWidget) {
+            const row = this.rows.find(item => item.widgets.some(widget => !widget.type)) || this.addRow(2, false);
+            this.selectedWidget = { rowId: row.id, colIndex: row.widgets.findIndex(widget => !widget.type) };
+        }
         if (!this.selectedWidget) {
             alert(this.__('Please select a widget first by clicking on it'));
             return;
@@ -569,7 +842,15 @@ class PageBuilder {
 
         // Apply to key (dashboard) or name (form)
         if (this.pageType === 'dashboard') {
-            widget.key = field;
+            const value = readDashboardValue(this.availablePayload, field);
+            if (value === undefined) return;
+            if (!widget.type || widget.type === 'info') {
+                row.widgets[colIndex] = this.suggestWidget(field, value);
+            } else {
+                widget.key = field;
+            }
+            this.selectedWidget = { rowId, colIndex };
+            this.movingWidget = null;
         } else {
             widget.name = field;
         }
@@ -589,8 +870,13 @@ class PageBuilder {
         this.availablePayload = payload ?? null;
         this.availableFields = extractFieldKeys(this.availablePayload ?? {});
         this.expandedSchemaPaths.clear();
+        const root = Array.isArray(payload) ? payload[0] : payload;
+        if (root && typeof root === 'object' && Object.keys(root).length === 1) {
+            this.expandedSchemaPaths.add(Object.keys(root)[0]);
+        }
         this.activePaletteTab = 'schema';
         this.renderPalette();
+        if (this.pageType === 'dashboard') this.renderRows();
     }
 
     renderPalette() {
@@ -599,11 +885,15 @@ class PageBuilder {
         const hasPayload = this.availablePayload !== null;
 
         if (!hasFields && !hasPayload) {
-            palette.style.display = 'none';
+            palette.hidden = this.pageType !== 'dashboard';
+            if (this.pageType === 'dashboard') {
+                this.renderPaletteViews();
+                this.switchPaletteTab(this.activePaletteTab);
+            }
             return;
         }
 
-        palette.style.display = 'block';
+        palette.hidden = false;
         this.renderPaletteViews();
         this.switchPaletteTab(this.activePaletteTab);
     }
@@ -624,6 +914,7 @@ class PageBuilder {
 
         this.container.querySelectorAll('.pb-palette-tab').forEach((btn) => {
             btn.classList.toggle('active', btn.dataset.tab === validTab);
+            btn.setAttribute('aria-pressed', String(btn.dataset.tab === validTab));
         });
 
         this.container.querySelectorAll('.pb-palette-view').forEach((view) => {
@@ -901,7 +1192,7 @@ class PageBuilder {
     renderRows() {
         const container = this.container.querySelector('#pb-rows');
 
-        container.innerHTML = this.rows.map(row => {
+        container.innerHTML = this.rows.map((row, index) => {
             const layout = row.layout || '';
             const pattern = this.getPatternsForCols(row.columns).find(p => p.value === layout || p.value === `repeat(${row.columns}, 1fr)`);
             const patternLabel = pattern ? pattern.label : (layout ? layout.replace(/fr/g, '').replace(/ /g, '/') : this.__('Equal'));
@@ -915,14 +1206,36 @@ class PageBuilder {
                         <button type="button" class="pb-structure-btn">
                             📐 ${layoutLabel}
                         </button>
+                        ${this.pageType === 'dashboard' ? `
+                            <button type="button" class="btn btn-sm" aria-label="${this.__('Move row up')}" data-pb-shift="-1" ${index === 0 ? 'disabled' : ''}>↑</button>
+                            <button type="button" class="btn btn-sm" aria-label="${this.__('Move row down')}" data-pb-shift="1" ${index === this.rows.length - 1 ? 'disabled' : ''}>↓</button>
+                        ` : ''}
                         <button type="button" class="pb-row-delete" title="${this.__('Delete row')}">🗑️</button>
                     </div>
-                    <div class="pb-row-columns" style="${layout ? `--layout: ${layout};` : `--cols: ${row.columns};`}">
-                        ${row.widgets.map((widget, colIndex) => this.renderWidget(widget, colIndex)).join('')}
+                    <div class="pb-row-columns" style="--layout: ${this.gridTracks(row)}; --cols: ${row.columns};">
+                        ${row.widgets.map((widget, colIndex) => this.pageType === 'dashboard'
+                            ? `<div class="pb-widget ${widget.type ? '' : 'pb-widget-empty'}" data-col-index="${colIndex}" draggable="${!!widget.type}"></div>`
+                            : this.renderWidget(widget, colIndex)).join('')}
                     </div>
                 </div>
             `;
         }).join('');
+        if (this.pageType === 'dashboard') {
+            for (const [index, wrapper] of [...container.children].entries()) {
+                const row = this.rows[index];
+                wrapper.querySelectorAll('.pb-widget').forEach((cell, colIndex) => {
+                    const selected = this.selectedWidget?.rowId === row.id && this.selectedWidget?.colIndex === colIndex;
+                    cell.classList.toggle('selected', selected);
+                    cell.append(this.dashboardCellButton(row.widgets[colIndex], selected));
+                });
+            }
+            this.renderProperties();
+        }
+    }
+
+    gridTracks(row) {
+        const layout = this.validLayout(row.layout) || Array(row.columns).fill('1fr').join(' ');
+        return layout.split(' ').map(value => `minmax(0, ${value})`).join(' ');
     }
 
     openLayoutPicker(rowId) {
@@ -933,10 +1246,10 @@ class PageBuilder {
         const modal = this.showModal(this.__('Select Columns'), `
             <div class="pb-col-count-grid">
                 ${[1, 2, 3, 4, 5, 6].map(num => `
-                    <div class="pb-col-opt" data-cols="${num}">
+                    <button type="button" class="pb-col-opt" data-cols="${num}">
                         <span class="pb-col-opt-num">${num}</span>
                         <span class="pb-col-opt-label">${num === 1 ? this.__('Column') : this.__('Columns')}</span>
-                    </div>
+                    </button>
                 `).join('')}
             </div>
         `);
@@ -958,12 +1271,12 @@ class PageBuilder {
         const modal = this.showModal(this.__('Select Layout (:cols Cols)', { cols }), `
             <div class="pb-pattern-grid">
                 ${patterns.map(p => `
-                    <div class="pb-pattern-opt" data-layout="${p.value}" data-cols="${cols}">
-                        <div class="pb-pattern-preview" style="grid-template-columns: ${p.value};">
-                            ${p.value.split(' ').map(() => `<div class="pb-pattern-box"></div>`).join('')}
-                        </div>
+                    <button type="button" class="pb-pattern-opt" data-layout="${p.value}" data-cols="${cols}">
+                        <span class="pb-pattern-preview" style="grid-template-columns: ${p.value};" aria-hidden="true">
+                            ${p.value.split(' ').map(() => '<span class="pb-pattern-box"></span>').join('')}
+                        </span>
                         <span class="pb-pattern-label">${p.label}</span>
-                    </div>
+                    </button>
                 `).join('')}
             </div>
         `, true, () => this.openLayoutPicker(rowId));
@@ -977,6 +1290,7 @@ class PageBuilder {
                 const isAsymmetric = layout.includes(' ') || (cols === 2 && layout !== '1fr 1fr') || (cols === 3 && layout !== '1fr 1fr 1fr');
                 this.changeRowLayout(rowId, columns, isAsymmetric ? layout : null);
                 this.closeModal();
+                this.container.querySelector(`[data-row-id="${rowId}"] .pb-structure-btn`)?.focus();
             }
         });
     }
@@ -1011,13 +1325,14 @@ class PageBuilder {
     showModal(title, content, showBack = false, onBack = null) {
         this.closeModal(); // Ensure no duplicates
 
-        const overlay = document.createElement('div');
+        const overlay = document.createElement('dialog');
         overlay.className = 'pb-modal-overlay';
+        overlay.setAttribute('aria-label', title);
         overlay.innerHTML = `
             <div class="pb-modal">
                 <div class="pb-modal-header">
                     <h3 class="pb-modal-title">${title}</h3>
-                    <button type="button" class="pb-modal-close">&times;</button>
+                    <button type="button" class="pb-modal-close" aria-label="${this.__('Close')}">&times;</button>
                 </div>
                 <div class="pb-modal-content">
                     ${content}
@@ -1039,13 +1354,19 @@ class PageBuilder {
             }
         });
 
+        overlay.addEventListener('close', () => overlay.remove(), { once: true });
         document.body.appendChild(overlay);
+        overlay.showModal();
+        overlay.querySelector('.pb-modal-content button')?.focus();
         return overlay;
     }
 
     closeModal() {
         const existing = document.querySelector('.pb-modal-overlay');
-        if (existing) existing.remove();
+        if (existing) {
+            existing.close();
+            existing.remove();
+        }
     }
 
     renderWidget(widget, colIndex) {
@@ -1074,7 +1395,9 @@ class PageBuilder {
 
     renderWidgetSettings(widget, settings) {
         return settings.map(setting => {
-            const value = widget[setting] || '';
+            const raw = widget[setting];
+            const scalar = value => ['string', 'number', 'boolean'].includes(typeof value) ? value : '';
+            const value = Array.isArray(raw) ? raw : scalar(raw);
 
             if (setting === 'status') {
                 return `
@@ -1117,23 +1440,23 @@ class PageBuilder {
             }
 
             if (setting === 'options') {
-                const optionsStr = Array.isArray(value) ? value.join(', ') : (value || '');
+                const optionsStr = Array.isArray(value) ? value.map(scalar).join(', ') : value;
                 return `
                     <div class="pb-setting">
                         <label>${this.__('Options (comma-separated)')}</label>
-                        <input type="text" class="pb-widget-setting" data-setting="options" value="${optionsStr}" placeholder="${this.__('Option 1, Option 2, Option 3')}">
+                        <input type="text" class="pb-widget-setting" data-setting="options" value="${this.escapeAttribute(optionsStr)}" placeholder="${this.__('Option 1, Option 2, Option 3')}">
                     </div>
                 `;
             }
 
             if (setting === 'columns') {
                 const columnsStr = Array.isArray(value)
-                    ? value.map(c => typeof c === 'object' ? `${c.key}:${c.label}` : c).join(', ')
+                    ? value.map(column => column && typeof column === 'object' ? `${scalar(column.key)}:${scalar(column.label)}` : scalar(column)).join(', ')
                     : '';
                 return `
                     <div class="pb-setting">
                         <label>${this.__('Columns (key:label, ...)')}</label>
-                        <input type="text" class="pb-widget-setting" data-setting="columns" value="${columnsStr}" placeholder="${this.__('id:ID, name:Name, status:Status')}">
+                        <input type="text" class="pb-widget-setting" data-setting="columns" value="${this.escapeAttribute(columnsStr)}" placeholder="${this.__('id:ID, name:Name, status:Status')}">
                     </div>
                 `;
             }
@@ -1142,7 +1465,7 @@ class PageBuilder {
                 return `
                     <div class="pb-setting">
                         <label>${this.__('Height (px)')}</label>
-                        <input type="number" class="pb-widget-setting" data-setting="height" value="${value || 250}" min="100" max="600">
+                        <input type="number" class="pb-widget-setting" data-setting="height" value="${Number(scalar(value)) || 250}" min="100" max="600">
                     </div>
                 `;
             }
@@ -1161,7 +1484,7 @@ class PageBuilder {
             return `
             <div class="pb-setting">
                 <label>${labels[setting] || setting}</label>
-                <input type="${setting === 'number' ? 'number' : 'text'}" class="pb-widget-setting" data-setting="${setting}" value="${value}" placeholder="${labels[setting] || ''}">
+                <input type="${setting === 'number' ? 'number' : 'text'}" class="pb-widget-setting" data-setting="${setting}" value="${this.escapeAttribute(scalar(value))}" placeholder="${this.escapeAttribute(labels[setting] || '')}">
             </div>
         `;
         }).join('');
@@ -1198,6 +1521,7 @@ class PageBuilder {
             });
 
             return {
+                ...this.originalConfig,
                 title,
                 description: description || undefined,
                 fields,
@@ -1222,38 +1546,24 @@ class PageBuilder {
                 });
             });
 
-            return { title, widgets };
+            return { ...this.originalConfig, title, widgets };
         }
     }
 
     collectWidgetSettings(widget) {
+        if (this.pageType === 'dashboard') return { ...widget };
         const widgetEl = this.findWidgetElement(widget);
-        const result = { type: widget.type };
+        const result = { ...widget };
 
         if (widgetEl) {
             widgetEl.querySelectorAll('.pb-widget-setting').forEach(input => {
                 const setting = input.dataset.setting;
-                let value;
-
-                if (input.type === 'checkbox') {
-                    value = input.checked;
-                } else if (setting === 'options') {
-                    value = input.value.split(',').map(s => s.trim()).filter(Boolean);
-                } else if (setting === 'columns') {
-                    value = input.value.split(',').map(s => {
-                        const parts = s.trim().split(':');
-                        return parts.length === 2
-                            ? { key: parts[0].trim(), label: parts[1].trim() }
-                            : { key: parts[0].trim(), label: parts[0].trim() };
-                    }).filter(c => c.key);
-                } else if (setting === 'height') {
-                    value = parseInt(input.value) || 250;
-                } else {
-                    value = input.value;
-                }
+                const value = this.readSetting(input);
 
                 if (value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)) {
                     result[setting] = value;
+                } else {
+                    delete result[setting];
                 }
             });
         } else {
@@ -1262,6 +1572,19 @@ class PageBuilder {
         }
 
         return result;
+    }
+
+    readSetting(input) {
+        if (input.type === 'checkbox') return input.checked;
+        if (input.dataset.setting === 'options') return input.value.split(',').map(value => value.trim()).filter(Boolean);
+        if (input.dataset.setting === 'columns') {
+            return input.value.split(',').map(value => {
+                const [key, label] = value.trim().split(':', 2);
+                return { key: key.trim(), label: label?.trim() || key.trim() };
+            }).filter(column => column.key);
+        }
+        if (input.dataset.setting === 'height') return Number.parseInt(input.value, 10) || 250;
+        return input.value;
     }
 
     findWidgetElement(widget) {

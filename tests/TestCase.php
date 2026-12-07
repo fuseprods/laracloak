@@ -12,6 +12,7 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
+        $this->withoutVite();
         Http::preventStrayRequests();
         $this->app->instance(UpstreamDns::class, new class extends UpstreamDns
         {

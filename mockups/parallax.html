@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>404 con parallax · Laracloak</title>
+    <link rel="icon" href="assets/laracloak.webp" type="image/webp">
+    <link rel="stylesheet" href="styles.css">
+    <script defer src="parallax.js"></script>
+</head>
+<body>
+    <div class="page page-parallax" data-parallax>
+        <div class="scene" aria-hidden="true">
+            <div class="depth-background">
+                <img src="assets/observatorio.webp" alt="" width="1672" height="941" fetchpriority="high">
+            </div>
+            <div class="depth-halo" data-depth="0.62"></div>
+            <div class="depth-cloak" data-depth="1">
+                <img src="assets/capa.webp" alt="">
+            </div>
+            <div class="depth-lights" data-depth="1.65"></div>
+        </div>
+        <header class="top">
+            <a class="brand" href="index.html"><img src="assets/laracloak.webp" alt="" width="32" height="32">Laracloak</a>
+            <nav class="versions" aria-label="Versiones del 404">
+                <a href="index.html">Original</a>
+                <a href="parallax.html" aria-current="page">Parallax</a>
+                <a href="animacion.html">Animación</a>
+            </nav>
+        </header>
+        <main class="main" aria-labelledby="page-title">
+            <div class="copy">
+                <p class="code">404</p>
+                <h1 id="page-title">La página se hizo invisible.</h1>
+                <p class="description">No encontramos la página que buscas.</p>
+                <div class="actions">
+                    <button class="action" type="button" data-tour hidden>Mover la escena <span aria-hidden="true">↗</span></button>
+                    <a class="back" href="index.html">Ver original</a>
+                </div>
+                <p class="motion-hint" data-pointer-hint hidden>Mueve el cursor para ver la profundidad.</p>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -5,9 +5,10 @@
         <h1>{{ __('My Profile') }}</h1>
     </div>
 
+    <div class="profile-grid">
     {{-- Account Settings Form --}}
     <div class="card card-container">
-        <h3 class="card-title">👤 {{ __('Account Settings') }}</h3>
+        <h3 class="card-title"><x-interface-icon name="users" /> {{ __('Account Settings') }}</h3>
         <form method="POST" action="{{ route('profile.update') }}">
             @csrf
             @method('PUT')
@@ -64,7 +65,7 @@
 
     {{-- Theme Selection Form --}}
     <div class="card card-container">
-        <h3 class="card-title">🎨 {{ __('Interface Theme') }}</h3>
+        <h3 class="card-title"><x-interface-icon name="grid" /> {{ __('Interface Theme') }}</h3>
         <p class="card-subtitle">{{ __('Choose your preferred interface appearance.') }}</p>
 
         <form id="theme-form" method="POST" action="{{ route('theme.update') }}">
@@ -73,7 +74,7 @@
 
             <div class="theme-grid">
                 {{-- Dark Theme --}}
-                <div class="theme-option {{ auth()->user()->theme === 'dark' ? 'active' : '' }}" data-theme="dark">
+                <button type="button" class="theme-option {{ auth()->user()->theme === 'dark' ? 'active' : '' }}" data-theme="dark" aria-pressed="{{ auth()->user()->theme === 'dark' ? 'true' : 'false' }}">
                     <div class="theme-preview theme-preview-dark">
                         <div class="preview-header"></div>
                         <div class="preview-content">
@@ -83,10 +84,10 @@
                     </div>
                     <span class="theme-label">🌙 {{ __('Dark') }}</span>
                     <span class="theme-desc">{{ __('Darkly inspired') }}</span>
-                </div>
+                </button>
 
                 {{-- Light Theme --}}
-                <div class="theme-option {{ auth()->user()->theme === 'light' ? 'active' : '' }}" data-theme="light">
+                <button type="button" class="theme-option {{ auth()->user()->theme === 'light' ? 'active' : '' }}" data-theme="light" aria-pressed="{{ auth()->user()->theme === 'light' ? 'true' : 'false' }}">
                     <div class="theme-preview theme-preview-light">
                         <div class="preview-header"></div>
                         <div class="preview-content">
@@ -96,10 +97,10 @@
                     </div>
                     <span class="theme-label">☀️ {{ __('Light') }}</span>
                     <span class="theme-desc">{{ __('Flatly inspired') }}</span>
-                </div>
+                </button>
 
                 {{-- Glass Theme --}}
-                <div class="theme-option {{ auth()->user()->theme === 'glass' ? 'active' : '' }}" data-theme="glass">
+                <button type="button" class="theme-option {{ auth()->user()->theme === 'glass' ? 'active' : '' }}" data-theme="glass" aria-pressed="{{ auth()->user()->theme === 'glass' ? 'true' : 'false' }}">
                     <div class="theme-preview theme-preview-glass">
                         <div class="preview-header"></div>
                         <div class="preview-content">
@@ -109,7 +110,7 @@
                     </div>
                     <span class="theme-label">🧊 {{ __('Glass') }}</span>
                     <span class="theme-desc">{{ __('Glassmorphism') }}</span>
-                </div>
+                </button>
             </div>
 
             <div class="card-actions">
@@ -118,6 +119,7 @@
         </form>
     </div>
 
+    </div>
     <script>
         // Theme selection (preview only, does not save until form submit)
         document.querySelectorAll('.theme-option').forEach(option => {
@@ -128,21 +130,18 @@
                 document.getElementById('theme-input').value = theme;
 
                 // Update active state
-                document.querySelectorAll('.theme-option').forEach(opt => opt.classList.remove('active'));
+                document.querySelectorAll('.theme-option').forEach(opt => {
+                    opt.classList.remove('active');
+                    opt.setAttribute('aria-pressed', 'false');
+                });
                 this.classList.add('active');
+                this.setAttribute('aria-pressed', 'true');
 
                 // Preview theme immediately (but don't save yet)
                 const html = document.documentElement;
                 html.classList.remove('theme-dark', 'theme-light', 'theme-glass');
                 html.classList.add(`theme-${theme}`);
 
-                // Swap theme CSS file for accurate preview of theme-specific colors
-                const themeLink = document.getElementById('theme-link');
-                if (themeLink) {
-                    // We can reconstruct the route URL pattern here
-                    const baseUrl = "{{ route('assets.theme.css', ':theme') }}";
-                    themeLink.href = baseUrl.replace(':theme', theme);
-                }
             });
         });
 

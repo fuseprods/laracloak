@@ -2,6 +2,13 @@
 
 Dashboards allow you to visualize information in real-time coming from an external service. Laracloak periodically queries the upstream and automatically updates the visual components.
 
+## Build a dashboard from a test response
+
+1. Set the destination, method and credential, then run a connection test.
+2. Expand **Schema** or inspect **JSON** in **Available Input**. Drag a field to an empty grid cell to get a suggested widget. Select a cell and click a field to use the keyboard or a touchscreen.
+3. Use **Properties** to change the widget type, label and data path. Reorder cells by dragging or choosing **Move to another cell**. Reducing the number of columns moves any remaining widgets to the next row.
+4. Open **Preview** to check how the dashboard uses the test data, then save. The response is held for the editor session. The saved JSON contains the layout and field paths.
+
 ## Configuration Structure (JSON)
 
 The Dashboard engine looks for specific keys in the upstream JSON response to populate the widgets.
@@ -166,7 +173,7 @@ Highlighted card to communicate the health status of a system.
 ---
 
 ### 5. Charts
-The engine uses ApexCharts. All share the base structure, changing the `subtype`.
+The engine uses Apache ECharts. Chart types share the same saved structure, with `subtype` selecting the chart. The **Chart data** control below each chart opens its underlying values as a table.
 
 #### Line / Bar / Area
 **Panel Configuration:**

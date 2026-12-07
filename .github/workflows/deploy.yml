@@ -11,10 +11,10 @@ permissions:
 
 jobs:
   php:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
-        php: ['8.4', '8.5']
+        php: ['8.4.28', '8.5.13']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,16 +23,16 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           extensions: curl, pdo_sqlite
-          tools: composer:v2
+          tools: composer:2.11.3
           coverage: none
       - run: composer validate --strict --no-interaction
       - run: composer install --prefer-dist --no-interaction
       - run: composer audit --locked --no-interaction
-        if: matrix.php == '8.4'
+        if: matrix.php == '8.4.28'
       - run: php artisan test
 
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,7 +59,7 @@ jobs:
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [php, frontend]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       pages: write
       id-token: write

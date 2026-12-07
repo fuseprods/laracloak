@@ -2,6 +2,13 @@
 
 Los Dashboards permiten visualizar información en tiempo real proveniente de un servicio externo. Laracloak consulta al upstream periódicamente y actualiza los componentes visuales automáticamente.
 
+## Diseñar un dashboard a partir de una prueba
+
+1. Configura el destino, el método y la credencial y ejecuta la prueba de conexión.
+2. Explora el **Esquema** o el **JSON** en **Datos recibidos**. Arrastra un campo a una celda vacía para crear un widget sugerido. También puedes seleccionar una celda y pulsar un campo con el teclado o en una pantalla táctil.
+3. Ajusta el tipo de widget, la etiqueta y la ruta de datos en **Propiedades**. Reordena las celdas arrastrando o usando **Mover a otra celda**. Si reduces las columnas, los widgets sobrantes pasan a la fila siguiente.
+4. Abre **Vista previa** para revisar el dashboard con la respuesta de prueba y guarda. La respuesta se usa durante la edición. El JSON guardado contiene el diseño y las rutas de los campos.
+
 ## Estructura de Configuración (JSON)
 
 El motor de Dashboards busca claves específicas en la respuesta JSON del upstream para rellenar los widgets.
@@ -166,7 +173,7 @@ Tarjeta destacada para comunicar el estado de salud de un sistema.
 ---
 
 ### 5. Charts (Gráficos)
-El motor usa ApexCharts. Todos comparten la estructura base, cambiando el `subtype`.
+El motor usa Apache ECharts. Los gráficos comparten la estructura guardada y `subtype` identifica el tipo. El control **Datos del gráfico** abre una tabla con sus valores.
 
 #### Line / Bar / Area
 **Configuración Panel:**

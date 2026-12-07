@@ -1,44 +1,33 @@
-<div class="dashboard-header mb-8">
-    <h1 class="welcome-text">{{ __('Welcome, :name', ['name' => Auth::user()->name]) }}</h1>
-    <p class="subtitle">{{ __('Select an application to start or manage the platform.') }}</p>
+<header class="portal-heading portal-intro">
+    <h1 class="screen-title">{{ __('Welcome, :name', ['name' => auth()->user()->name]) }}</h1>
+    <p class="screen-subtitle">{{ __('Open the published applications you have access to.') }}</p>
+</header>
+
+<div class="portal-toolbar">
+    <h2 class="section-title">{{ __('My applications') }}</h2>
+    <label class="application-search">
+        <x-interface-icon name="search" />
+        <input type="search" data-application-search aria-label="{{ __('Search applications') }}" placeholder="{{ __('Search applications') }}">
+    </label>
 </div>
-
-<div class="stats-grid">
-    <!-- Admin Card -->
-    @if(Auth::user()->role === 'admin')
-        <a href="{{ route('panel.index') }}" class="glass-card stat-card" style="border-color: var(--primary-glow);">
-            <div class="card-icon">⚡</div>
-            <div class="card-title">{{ __('Admin Panel') }}</div>
-            <div class="card-desc">
-                {{ __('Access global settings, user management, security, and system logs.') }}
+<div class="portal-grid">
+    @forelse ($pages as $page)
+        <a class="portal-card" data-application-card href="{{ route('front.show', $page->slug) }}">
+            <div class="portal-card-top">
+                <x-interface-icon :name="$page->type === 'dashboard' ? 'chart' : 'form'" :tone="$page->type === 'dashboard' ? 'teal' : 'iris'" />
+                <small class="badge">{{ $page->type === 'dashboard' ? __('Dashboard') : __('Form') }}</small>
             </div>
-            <div class="card-footer">
-                <span>{{ __('Configuration') }}</span>
-                <span>&rarr;</span>
-            </div>
-        </a>
-    @endif
-
-    <!-- User Pages -->
-    @forelse($pages as $page)
-        <a href="{{ route('front.show', $page->slug) }}" class="glass-card stat-card">
-            <div class="card-icon">🚀</div>
-            <div class="card-title">{{ ucfirst($page->slug) }}</div>
-            <div class="card-desc">
-                {{ $page->description ?? __('Access the automated tool :name.', ['name' => ucfirst($page->slug)]) }}
-            </div>
-            <div class="card-footer">
-                <span><span class="status-dot"></span>{{ __('Active') }}</span>
-                <span>{{ __('Open') }} &rarr;</span>
-            </div>
+            <h2>{{ $page->config['title'] ?? ucfirst($page->slug) }}</h2>
+            @if ($page->config['description'] ?? $page->description)
+                <p>{{ $page->config['description'] ?? $page->description }}</p>
+            @endif
+            <span class="open-link">{{ __('Open') }} <span aria-hidden="true">→</span></span>
         </a>
     @empty
-        @if(Auth::user()->role !== 'admin')
-            <div
-                style="grid-column: 1/-1; text-align: center; padding: 4rem; color: var(--text-muted); border: 1px dashed var(--border); border-radius: 12px;">
-                <p>{{ __('You currently have no assigned applications.') }}</p>
-                <p style="font-size: 0.9rem; margin-top: 0.5rem;">{{ __('Contact an administrator to request access.') }}</p>
-            </div>
-        @endif
+        <div class="portal-card">
+            <h2>{{ __('You currently have no assigned applications.') }}</h2>
+            <p>{{ __('Contact an administrator to request access.') }}</p>
+        </div>
     @endforelse
 </div>
+<p class="portal-empty" data-application-empty hidden>{{ __('No matching applications. Try another name.') }}</p>

@@ -1,71 +1,71 @@
-# Sistema de Diseño Unificado
+# Sistema de diseño
 
-Este documento describe la estructura estratégica para la identidad visual de la aplicación, cerrando la brecha entre el Front Office (Invitado/Landing) y el Back Office (Panel).
+La referencia visual aprobada es `mockups/interfaz/`, con sus pantallas en `views.js`, estilos en `ui.css` y comportamiento en `app.js`. Las correcciones deben compararse con esa composición, incluyendo el portal de usuario, las vistas de administración y el editor.
 
-## 1. Tokens de Diseño (Variables CSS)
+## Acuerdos de diseño
 
-Todos los estilos DEBEN usar estas variables para asegurar la consistencia del tema. Los valores hexadecimales fijos están prohibidos fuera de las definiciones `:root`.
+La revisión del 8 de diciembre de 2026 recoge las decisiones del trabajo de mockups y su integración.
 
-| Categoría | Token | Descripción |
-| :--- | :--- | :--- |
-| **Superficies** | `--bg-body` | Fondo principal de la aplicación. |
-| | `--bg-card` | Fondo para tarjetas y paneles elevados. |
-| | `--bg-input` | Fondo para entradas de formulario. |
-| | `--bg-table-header` | Fondo para encabezados de tabla. |
-| **Texto** | `--text-main` | Color de texto primario. |
-| | `--text-muted` | Color de texto secundario/atenuado. |
-| | `--text-brand` | Color usado para logos y branding. |
-| **Marca** | `--primary` | Color de acento principal (ej: Púrpura). |
-| | `--primary-hover` | Variante más oscura/brillante para estados hover. |
-| | `--primary-glow` | Color de sombra/resplandor sutil para botones. |
-| **Feedback** | `--success`, `--danger`, `--warning` | Colores de estado estándar. |
-| **Bordes** | `--border` | Color de borde por defecto. |
-| | `--border-focus` | Color de borde cuando un elemento tiene foco. |
-| **Efectos** | `--glass-blur` | Cantidad de desenfoque para elementos glassmórficos. |
-| | `--shadow-lg` | Sombra de elevación estándar. |
+- Portada con composición artística de la capa y logotipo definitivo. Las imágenes versionadas permiten recuperar la composición anterior.
+- Icono de GitHub en «Únete al proyecto» y copyright «© 2026 Laracloak. Todos los derechos reservados.» en el pie.
+- Portal con tarjeta de bienvenida, buscador y aplicaciones en tres columnas. Iconos de contorno con fondos suaves y acceso visible a cada aplicación.
+- Panel con navegación lateral oscura, cabecera de búsqueda y títulos de gran tamaño. Formularios, tablas, métricas y botones comparten los valores del mockup.
+- Editor con petición de prueba arriba y tres zonas para datos recibidos, cuadrícula y propiedades. Arrastrar campos, previsualizar y editar JSON conserva la configuración existente.
+- Error 404 con parallax de la capa. El 500 personalizado se usa en producción con depuración desactivada.
+- Recursos y librerías con versiones concretas. Se conserva el criterio de una semana de antigüedad salvo correcciones de seguridad que justifiquen adelantar una actualización.
 
-## 2. Componentes Compartidos
+## Implementación compartida
 
-### Superficies
-- **`.card`**: El contenedor base para contenido. Soporta la variante `.glass-card`.
-- **`.stat-card`**: Optimizado para métricas de dashboard.
+`layouts.base` carga `resources/css/interface.css` y `resources/js/interface.js` mediante Vite. `layouts.guest` sirve portada, acceso, portal y páginas publicadas. `panel.layout` sirve administración, edición y perfil.
 
-### Acciones
-- **`.btn`**: Reset de botón base.
-- **`.btn-primary`**: Color sólido de marca.
-- **`.btn-block`**: Botón de ancho completo.
-- **`.btn-link`**: Solo texto, comportamiento de botón.
+`interface.css` adapta la base heredada de `panel-base.css`. Una regla heredada puede seguir afectando al tamaño, color o margen aunque la plantilla use un layout nuevo. Revisar los estilos calculados del navegador al integrar cada componente.
 
-### Formularios
-- **`.form-control`**: Estilo estándar para `input`, `select` y `textarea`.
-- **`.form-label`**: Etiquetas limpias y atenuadas.
+| Elemento | Referencia |
+| --- | --- |
+| Fuente | Inter, Segoe UI, system-ui, sans-serif, base de 15 px y altura de línea 1.5 |
+| Fondo claro, texto, borde | #f7f6fb, #211b32, #e7e2ee |
+| Acción principal | #6635be, texto blanco |
+| Cabecera, navegación lateral | 68 px, 240 px |
+| Botones | 42 px de mínimo, 36 px en acciones compactas, separación de .5 rem |
+| Títulos de pantalla | clamp(2.15rem, 3.8vw, 3.4rem), peso 760, altura 1.04 |
+| Tarjetas | Radio de 16 px, borde suave, sombra discreta |
+| Campos | Mínimo de 42 px, radio de 8 px |
+| Iconos | Componente interface-icon, tiles de 38 px o 32 px en métricas y tablas |
 
-## 3. Arquitectura de Layout
+Los tokens de superficies, texto, estados y acento se definen en `interface.css` para los temas claro, oscuro y cristal. Usar sus colores semánticos en componentes. La ilustración y la navegación conservan sus tratamientos artísticos.
 
-Utilizaremos un sistema de layouts escalonado para maximizar la reutilización de código:
+## Inventario de pantallas
 
-```mermaid
-graph TD
-    Base[layouts.base] --> Guest[layouts.guest]
-    Base --> Panel[layouts.panel]
-    Guest --> Welcome[welcome.blade.php]
-    Guest --> Login[auth.login.blade.php]
-    Panel --> Dashboard[panel.index.blade.php]
-    Panel --> CRUD[panel.users.index.blade.php...]
-```
+| Pantalla real | Referencia y adaptación |
+| --- | --- |
+| /, visitante | inicio. Imagen versionada, flujo, prestaciones, capturas ampliables, contribución y copyright |
+| /login | acceso. Composición dividida con formulario e ilustración. Autenticación real |
+| /, usuario autenticado | portal. Bienvenida, buscador local, tarjetas con iconos y enlaces a páginas autorizadas |
+| /panel | resumen. Bienvenida con accesos de creación y métricas reales. Actividad visible para administrador |
+| /panel/forms, /panel/dashboards | directorios. Tipografía, celdas, iconos, filtros y acciones compactas |
+| /panel/users, /panel/groups, /panel/categories | directorios administrativos. Datos y acciones de gestión existentes |
+| /panel/credentials | credenciales. Iconos y estados semánticos, ámbito personal y delegaciones existentes |
+| Crear y editar usuarios, grupos, categorías y credenciales | formularios. Superficie, campos, etiquetas, botones y permisos existentes |
+| /panel/users/{user}/permissions | permisos. Secciones, selección múltiple y controles compartidos |
+| Crear y editar formularios y dashboards | editor. Datos recibidos, cuadrícula y propiedades, prueba y previsualización |
+| /profile | perfil. Cuenta y apariencia en dos columnas, una en móvil |
+| /front/{slug} | aplicación publicada. Formulario o dashboard generado desde la configuración real |
+| Errores HTTP | páginas de error con la composición de capa acordada |
 
-### `layouts.base`
-- Estructura HTML maestra.
-- Inyecta enlaces CSS dinámicos basados en `AssetController`.
-- Maneja etiquetas `<meta>` y CSRF.
-- Incluye scripts comunes (ej: Tom Select).
+El resumen muestra el porcentaje de publicación y las cinco páginas recientes que el usuario puede editar, usando el scope de permisos existente. Conserva también los indicadores que entrega el controlador. Los campos y acciones reales de los directorios pueden diferir de las filas ficticias de la demostración.
 
-### `layouts.guest` (Front Office)
-- Extiende `base`.
-- Establece `theme-dark` por defecto (a menos que el usuario esté logueado).
-- Navegación horizontal o encabezado mínimo.
+Las plantillas históricas `panel/pages/*` sirven además parciales compartidos. Las rutas actuales de edición entran por `forms` y `dashboards`.
 
-### `layouts.panel` (Back Office)
-- Extiende `base`.
-- Estructura de Sidebar + Header + Contenido principal.
-- Tema específico del usuario desde la DB.
+## Modales
+
+Los diálogos de galería, búsqueda y previsualización se centran con `position: fixed; inset: 0; margin: auto`. La altura máxima y el desplazamiento interior permiten usar ventanas pequeñas.
+
+Se cierran mediante Escape, el botón de cierre y una pulsación completa sobre el fondo exterior. Una pulsación iniciada dentro y terminada fuera conserva el diálogo. El manejador delegado de `interface.js` cubre diálogos creados dinámicamente. El selector de columnas y distribución mantiene su cierre exterior propio.
+
+## Verificación visual
+
+Comparar mockup y Blade con el mismo navegador, ancho, tema, idioma y datos equivalentes. Comprobar tamaños, fuentes calculadas, colores, iconos, saltos de línea, separación y estados de interacción. Verificar escritorio y ventanas de 320, 390, 768 y 1024 px, con atención a desbordamientos, tablas desplazables y navegación móvil.
+
+Comprobar el centrado geométrico y los cuatro cierres de modal, incluyendo un clic interior y un arrastre que termina fuera. Usar datos ficticios para capturas. Documentar las diferencias funcionales pendientes y evitar declarar fidelidad completa a partir de la portada.
+
+Las comprobaciones de compilación son `npm run build` y `npm run docs:build`. Las pruebas de renderizado y errores complementan la revisión en navegador.

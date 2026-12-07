@@ -1,39 +1,33 @@
 @extends('layouts.base')
 
 @section('body_content')
-    <header class="panel-header" style="justify-content: space-between;">
-        <a href="{{ url('/') }}" class="brand">
-            <img src="{{ asset('laracloak.png') }}" onerror="this.outerHTML='🛡️'" alt="Icon">
-            <span>{{ config('app.name', 'Laracloak') }}</span>
-        </a>
-        <div style="display: flex; gap: 1.5rem; align-items: center;">
-            <!-- Language Switcher -->
-            <div class="locale-switcher" style="display: flex; gap: 0.5rem; font-size: 0.8rem; font-weight: 600;">
-                <a href="?lang=en"
-                    style="color: {{ app()->getLocale() == 'en' ? 'var(--primary)' : 'var(--text-muted)' }}; text-decoration: none;">EN</a>
-                <span style="color: var(--border);">|</span>
-                <a href="?lang=es"
-                    style="color: {{ app()->getLocale() == 'es' ? 'var(--primary)' : 'var(--text-muted)' }}; text-decoration: none;">ES</a>
-            </div>
-
+    <header class="panel-header public-header">
+        <x-interface-brand />
+        <div class="header-actions">
+            <x-interface-languages />
             @auth
-                <a href="{{ route('panel.index') }}" class="btn btn-primary"
-                    style="padding: 0.5rem 1rem; font-size: 0.875rem;">{{ __('Go to Panel') }}</a>
+                @if (in_array(auth()->user()->role, ['admin', 'editor'], true))
+                    <a href="{{ route('panel.index') }}" class="btn btn-primary">{{ __('Go to Panel') }}</a>
+                @endif
+                <a href="{{ route('profile.show') }}" class="btn">{{ __('My Profile') }}</a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
-                    <button type="submit" class="text-muted"
-                        style="background:none; border:none; cursor:pointer; font-size: 0.875rem;">{{ __('Logout') }}</button>
+                    <button type="submit" class="btn">{{ __('Logout') }}</button>
                 </form>
+            @elseif (! request()->routeIs('login'))
+                <a href="{{ route('login') }}" class="btn btn-primary">{{ __('Login') }}</a>
             @endauth
         </div>
     </header>
-
-    <main style="flex: 1; display: flex; flex-direction: column; margin-top: var(--header-height); padding: 2rem 0;">
+    <main id="main-content" class="public-main" tabindex="-1">
         @yield('content')
     </main>
-
-    <footer
-        style="border-top: 1px solid var(--border); padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.9rem; margin-top: 4rem;">
-        <p>&copy; {{ date('Y') }} {{ config('app.name', 'Laracloak') }}. {{ __('All rights reserved.') }}</p>
+    <footer class="public-footer">
+        <p>{{ __('© 2026 Laracloak. All rights reserved.') }}</p>
+        @if (auth()->guest() && request()->is('/'))
+            <a href="https://github.com/fuseprods/laracloak/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">
+                {{ __('Application code · MIT license') }} <span aria-hidden="true">↗</span>
+            </a>
+        @endif
     </footer>
 @endsection

@@ -2,6 +2,8 @@
 
 Forms in Laracloak allow you to capture user data and send it securely to an upstream service (such as n8n, Make, or your own API) without exposing the destination URL or credentials.
 
+Use the form editor to configure and test the connection, arrange the fields, and set publication and permissions. **Advanced (JSON)** opens the same field configuration for direct editing. You can return to the visual editor after applying valid JSON.
+
 ## Configuration Structure (JSON)
 
 The "UI Configuration" field defines how the form is rendered.
