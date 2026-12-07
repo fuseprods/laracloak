@@ -2,7 +2,7 @@
 
 @section('content')
     <div class="header">
-        <h1>{{ __('Credentials') }}</h1>
+        <h1>{{ auth()->user()->role === 'admin' ? __('Credentials') : __('My Credentials') }}</h1>
         <div class="user-menu">
             <a href="{{ route('panel.credentials.create') }}" class="btn btn-primary">
                 <span>➕</span> {{ __('Add Credential') }}
@@ -27,6 +27,14 @@
                         <tr>
                             <td style="font-weight: 500;">
                                 {{ $credential->name }}
+                                @if ($credential->is_personal)
+                                    <div class="text-muted">
+                                        {{ __('Personal credential') }}
+                                        @unless ($credential->is_active)
+                                            · {{ __('Inactive') }}
+                                        @endunless
+                                    </div>
+                                @endif
                             </td>
                             <td>
                                 <span class="badge"
@@ -52,6 +60,7 @@
                                     <a href="{{ route('panel.credentials.edit', $credential) }}" class="btn btn-sm btn-primary">
                                         {{ __('Edit') }}
                                     </a>
+                                    @if (! $credential->is_personal || $credential->pages_count === 0)
                                     <form action="{{ route('panel.credentials.destroy', $credential) }}" method="POST"
                                         onsubmit="return confirm('{{ __('Delete this credential? Used by :count pages.', ['count' => $credential->pages_count ?? 0]) }}');">
                                         @csrf
@@ -60,6 +69,7 @@
                                             {{ __('Delete') }}
                                         </button>
                                     </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

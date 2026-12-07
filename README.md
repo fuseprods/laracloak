@@ -10,8 +10,8 @@
 
 <p align="center">
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
-  <a href="#"><img src="https://img.shields.io/badge/PHP-8.2+-blue.svg" alt="PHP 8.1+"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Laravel-12-red.svg" alt="Laravel 11"></a>
+  <a href="#"><img src="https://img.shields.io/badge/PHP-8.4+-blue.svg" alt="PHP 8.4+"></a>
+  <a href="#"><img src="https://img.shields.io/badge/Laravel-13-red.svg" alt="Laravel 13"></a>
 </p>
 
 ---
@@ -47,7 +47,7 @@ The system is based on a layered model to ensure maximum security:
 * **Permission Matrix**: Assign "View" or "Edit" access individually or via **Groups**.
 * **Category Organization**: Group pages to simplify bulk permission management.
 * **Credential Management**: Configure access tokens and credentials for upstream services in encrypted form.
-* **Audit Logs**: Full traceability of who did what and when.
+* **Audit Logs**: History of administrative changes.
 
 ### 📝 Editor
 * **Page Management**: Create friendly slugs for the front-end.
@@ -77,27 +77,23 @@ The system uses **polymorphic** relationships to allow full flexibility:
 2. **Install dependencies**:
     ```cmd
     composer install
-    npm install && npm run build
+    npm ci && npm run build
     ```
 3. **Environment configuration**:
     ```cmd
     cp .env.example .env
     php artisan key:generate
     ```
-4. **Migrations and Seeders**:
+4. Set `INITIAL_ADMIN_EMAIL` and a unique `INITIAL_ADMIN_PASSWORD` of 16 to 72 bytes before first-run seeding. Then run the migrations and seeders:
     ```cmd
     php artisan migrate --seed
     ```
 
 ---
 
-## ⚠️ Development Notes (Windows)
+## Contributing
 
-Due to Windows-specific shell behavior, all agent execution commands had to follow this format to avoid errors:
-
-```cmd
-cmd /c <your_command> & ::
-```
+See [AGENTS.md](AGENTS.md) for repository workflows, checks and agent setup. Use `npm.cmd` from PowerShell and the Node version recorded in `.node-version`.
 
 ---
 

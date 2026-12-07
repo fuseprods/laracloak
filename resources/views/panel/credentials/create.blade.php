@@ -1,6 +1,9 @@
 @extends('panel.layout')
 
 @section('content')
+    @if (auth()->user()->role === 'editor')
+        <p>{{ __('Users with access to a published page can use its integration. Deactivating this credential stops all pages that use it.') }}</p>
+    @endif
     <div class="header">
         <h1>{{ __('Add Credential') }}</h1>
         <div class="user-menu">
@@ -109,9 +112,12 @@
             <div class="form-group mb-8">
                 <label for="allowed_domains">{{ __('Allowed Domains (Whitelist)') }}</label>
                 <textarea id="allowed_domains" name="allowed_domains" rows="5" class="code-input"
-                    placeholder="*.api-service.com&#10;api.example.com&#10;https://specific-service.com">{{ old('allowed_domains') }}</textarea>
+                    placeholder="{{ auth()->user()->role === 'editor' ? 'api.example.com' : '*.api-service.com' }}"
+                    @required(auth()->user()->role === 'editor')>{{ old('allowed_domains') }}</textarea>
                 <small class="helper-text">
-                    {{ __('Enter one domain pattern per line. Wildcards (*) are supported.') }} <br>
+                    {{ auth()->user()->role === 'editor'
+                        ? __('Enter exact hostnames or IP addresses for personal credentials.')
+                        : __('Enter one domain pattern per line. Wildcards (*) are supported.') }} <br>
                     Examples: <code>*.api-service.com</code> or <code>192.168.1.50</code>
                 </small>
                 @error('allowed_domains') <div class="error-text">{{ $message }}</div>

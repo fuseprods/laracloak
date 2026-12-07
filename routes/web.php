@@ -7,6 +7,7 @@ use App\Http\Controllers\PagesController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\AssetController;
 use App\Http\Controllers\CredentialsController;
+use App\Http\Controllers\CredentialDelegationController;
 use App\Http\Controllers\GroupsController;
 use App\Http\Controllers\CategoriesController;
 use App\Http\Controllers\ThemeController;
@@ -15,16 +16,9 @@ use App\Http\Controllers\DashboardsController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    $pages = \App\Models\Page::where('is_published', true)->get();
-
-    // Filter pages visible to the current user
-    if (auth()->check()) {
-        $pages = $pages->filter(function (\App\Models\Page $page) {
-            return auth()->user()->hasAccessToPage($page, 'can_view');
-        });
-    } else {
-        $pages = collect();
-    }
+    $pages = auth()->check()
+        ? \App\Models\Page::where('is_published', true)->accessibleTo(auth()->user())->get()
+        : collect();
 
     return view('welcome', compact('pages'));
 });
@@ -34,7 +28,7 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::middleware(['auth'])->prefix('panel')->name('panel.')->group(function () {
-    Route::get('/', [PanelController::class, 'index'])->name('index');
+    Route::get('/', [PanelController::class, 'index'])->middleware('staff')->name('index');
 
     Route::prefix('assets')->name('assets.')->group(function () {
         Route::get('/page-builder.css', [AssetController::class, 'pageBuilderCss'])->name('page-builder.css');
@@ -55,8 +49,10 @@ Route::middleware(['auth'])->prefix('panel')->name('panel.')->group(function () 
         Route::get('/users/{user}/permissions', [PanelController::class, 'permissions'])->name('users.permissions');
         Route::post('/users/{user}/permissions', [PanelController::class, 'updatePermissions'])->name('users.permissions.update');
 
-        // Credentials Management
-        Route::resource('credentials', CredentialsController::class);
+        // Shared credential delegations
+        Route::post('/credentials/{credential}/delegations', [CredentialDelegationController::class, 'store'])->name('credentials.delegations.store');
+        Route::delete('/credentials/{credential}/delegations/{delegation}', [CredentialDelegationController::class, 'destroy'])
+            ->whereNumber('delegation')->name('credentials.delegations.destroy');
 
         // Group & Category Management
         Route::resource('groups', GroupsController::class);
@@ -65,6 +61,9 @@ Route::middleware(['auth'])->prefix('panel')->name('panel.')->group(function () 
 
     // Editor / Staff Routes
     Route::middleware(['staff'])->group(function () {
+        Route::resource('credentials', CredentialsController::class)->except('show');
+        Route::patch('/credentials/{credential}/status', [CredentialsController::class, 'setStatus'])
+            ->name('credentials.status');
         Route::post('/pages/test', [PagesController::class, 'testUpstream'])->name('pages.test');
         Route::resource('forms', FormsController::class);
         Route::resource('dashboards', DashboardsController::class);

@@ -6,9 +6,9 @@ Bienvenido a **Laracloak**, la plataforma para construir interfaces seguras sobr
 
 Asegúrate de tener instalados los siguientes componentes en tu servidor o entorno local:
 
-- **PHP 8.2+** (con extensiones: bcmath, curl, openssl, mbstring, xml, zip, sqlite3)
+- **PHP 8.4 u 8.5** (con extensiones: bcmath, curl, openssl, mbstring, xml, zip, sqlite3)
 - **Composer** (Gestor de dependencias de PHP)
-- **Node.js 18+ & NPM** (Para compilar activos estáticos)
+- **Node.js 24 LTS y npm** (Para compilar activos estáticos)
 - **Servidor Web**: Apache, Nginx o Laragon (recomendado en Windows)
 - **Base de Datos**: MySQL/MariaDB (Recomendado para producción), o SQLite
 
@@ -24,7 +24,7 @@ cd laracloak
 Usa Composer para el backend y NPM para el frontend:
 ```bash
 composer install
-npm install
+npm ci
 npm run build
 ```
 
@@ -36,6 +36,8 @@ php artisan key:generate
 ```
 
 ### 4. Preparar la Base de Datos
+
+Antes de la primera carga de datos, define `INITIAL_ADMIN_EMAIL` y una contraseña única de 16 a 72 bytes en `INITIAL_ADMIN_PASSWORD`. Las siguientes ejecuciones conservan el administrador existente.
 > [!TIP]
 > **Recomendación**: Para entornos de producción, recomendamos encarecidamente utilizar **MySQL 8.0+** o **MariaDB**. SQLite es excelente para pruebas o instancias locales pequeñas.
 
@@ -68,13 +70,7 @@ Si estás usando el servidor integrado de PHP:
 php artisan serve
 ```
 
-Tras ejecutar el comando `--seed`, se crea un usuario administrador por defecto. Puedes personalizar estas credenciales en tu archivo `.env` antes de ejecutar el seeder:
-
-- **Email Inicial**: `INITIAL_ADMIN_EMAIL` (Por defecto: `admin@laracloak.com`)
-- **Password Inicial**: `INITIAL_ADMIN_PASSWORD` (Por defecto: `password`)
-
-> [!IMPORTANT]
-> Cambia estos valores en tu `.env` antes de ejecutar `php artisan migrate --seed` para una instalación inicial más segura.
+Inicia sesión con el correo y la contraseña que configuraste para el primer administrador.
 
 ![Placeholder: Captura de pantalla de la pantalla de Login](../assets/login_screen.png)
 
@@ -111,18 +107,6 @@ return Application::configure(basePath: dirname(__DIR__))
     ->create();
 ```
 
-#### Opción C: Método .htaccess (Poco recomendado)
-> [!CAUTION]
-> **Riesgo de Seguridad**: Este método es el más peligroso. Si el servidor no está perfectamente configurado, archivos sensibles como `.env`, logs de error o la base de datos SQLite podrían quedar expuestos al público. Solo úsalo si no tienes otra opción y asegúrate de proteger los archivos ocultos.
-
-Crea un archivo `.htaccess` en la raíz de tu proyecto (fuera de `public/`) con el siguiente contenido:
-
-```apache
-<IfModule mod_rewrite.c>
-   RewriteEngine On
-   RewriteRule ^(.*)$ public/$1 [L]
-</IfModule>
-```
 
 ---
 

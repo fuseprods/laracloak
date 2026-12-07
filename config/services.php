@@ -2,6 +2,10 @@
 
 return [
 
+    'upstream' => [
+        'private_origins' => json_decode((string) env('UPSTREAM_PRIVATE_ORIGINS', '{}'), true) ?? [],
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

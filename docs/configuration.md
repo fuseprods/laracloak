@@ -12,6 +12,10 @@ The `.env` file in the root of your project contains the core configuration.
 *   `APP_KEY`: Unique encryption key (generated via `php artisan key:generate`).
 *   `APP_URL`: The public URL of your installation (e.g., `https://cloak.yourdomain.com`).
 
+In production, use HTTPS and set `APP_DEBUG=false` and `SESSION_SECURE_COOKIE=true`. Back up `APP_KEY` with restricted access. Laracloak uses it to decrypt saved destinations and credentials.
+
+For upstream transport and private network settings, see the [upstream proxy guide](./upstream_proxy.md).
+
 ### Database
 *   **SQLite (Default)**:
     ```env

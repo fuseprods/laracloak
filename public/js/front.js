@@ -2,7 +2,24 @@
  * Laracloak Frontend Engine (Interaction Layer)
  * Handles AJAX interactions for server-rendered components.
  */
-console.log('🚀 Laracloak Frontend Engine Loaded');
+function textElement(tag, value, className = '') {
+    const element = document.createElement(tag);
+    element.textContent = value ?? '';
+    element.className = className;
+    return element;
+}
+
+function safeChartLabel(value) {
+    return textElement('span', value).innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
+function chartPoint(point) {
+    if (Array.isArray(point)) return point.map(chartPoint);
+    if (point && typeof point === 'object') {
+        return { x: chartPoint(point.x), y: chartPoint(point.y) };
+    }
+    return typeof point === 'string' ? safeChartLabel(point) : point;
+}
 
 class Api {
     static async post(url, data, requestOptions = {}) {
@@ -12,6 +29,7 @@ class Api {
             method: 'POST',
             headers: {
                 'X-CSRF-TOKEN': token,
+                'Accept': 'application/json',
             }
         };
 
@@ -74,7 +92,11 @@ class FormHandler {
             // Reset state
             errorBox.style.display = 'none';
             successBox.style.display = 'none';
-            successBox.innerHTML = ''; // Clear previous content
+            successBox.replaceChildren();
+            if (this.objectUrl) {
+                URL.revokeObjectURL(this.objectUrl);
+                this.objectUrl = null;
+            }
             btn.disabled = true;
             spinner.style.display = 'block';
 
@@ -86,59 +108,49 @@ class FormHandler {
 
             try {
                 const result = await Api.post(`/front/${this.slug}/action`, data);
-                console.log('API Result:', result);
+                const content = document.createDocumentFragment();
+                const successMessage = result.headers.get('X-Laracloak-Success');
+                const redirectValue = result.headers.get('X-Laracloak-Redirect');
+                const redirect = URL.canParse(redirectValue ?? '') ? new URL(redirectValue) : null;
+                const canRedirect = redirect && ['http:', 'https:'].includes(redirect.protocol)
+                    && !redirect.username && !redirect.password;
 
-                let messageHtml = '';
+                if (successMessage) {
+                    content.append(textElement('p', this.hex2utf8(successMessage)));
+                } else if (result.type === 'json') {
+                    const value = result.payload;
+                    const message = value?.message ?? (typeof value?.success === 'string' ? value.success : null);
+                    content.append(message == null
+                        ? textElement('pre', 'Response: ' + JSON.stringify(value, null, 2))
+                        : textElement('p', message));
+                } else if (result.mimeType.startsWith('text/plain')) {
+                    content.append(textElement('pre', await result.payload.text()));
+                } else {
+                    this.objectUrl = URL.createObjectURL(result.payload);
+                    const [mime] = result.mimeType.split('/');
+                    const mediaTag = { image: 'img', audio: 'audio', video: 'video' }[mime];
 
-                if (result.type === 'json') {
-                    const json = result.payload;
-                    // Handle JSON
-                    if (json.message) messageHtml = `<p>${json.message}</p>`;
-                    else if (json.success && typeof json.success === 'string') messageHtml = `<p>${json.success}</p>`;
-                    else messageHtml = `<pre style="white-space: pre-wrap; font-family: monospace;">Response: ${JSON.stringify(json, null, 2)}</pre>`;
-
-                } else if (result.type === 'blob') {
-                    const blob = result.payload;
-                    const url = URL.createObjectURL(blob);
-                    const mime = result.mimeType;
-
-                    if (mime.startsWith('image/')) {
-                        messageHtml = `<p>Image Received:</p><img src="${url}" style="max-width: 100%; border-radius: 8px; margin-top: 10px;">`;
-                    } else if (mime.startsWith('audio/')) {
-                        messageHtml = `<p>Audio Received:</p><audio controls src="${url}" style="width: 100%; margin-top: 10px;"></audio>`;
-                    } else if (mime.startsWith('video/')) {
-                        messageHtml = `<p>Video Received:</p><video controls src="${url}" style="width: 100%; max-height: 400px; margin-top: 10px;"></video>`;
+                    if (mediaTag) {
+                        const media = document.createElement(mediaTag);
+                        media.src = this.objectUrl;
+                        media.controls = true;
+                        media.style.maxWidth = '100%';
+                        if (mediaTag === 'img') media.alt = 'Upstream response';
+                        content.append(media);
                     } else {
-                        // Text or Binary download
-                        if (mime.startsWith('text/') || mime === '') {
-                            const text = await blob.text();
-                            messageHtml = `<pre style="white-space: pre-wrap;">${text}</pre>`;
-                        } else {
-                            messageHtml = `<p>File Received:</p><a href="${url}" download="file_${Date.now()}" class="btn btn-primary" style="margin-top: 10px;">Download File</a>`;
-                        }
+                        const link = textElement('a', 'Download File', 'btn btn-primary');
+                        link.href = this.objectUrl;
+                        link.download = 'upstream-response';
+                        content.append(link);
                     }
                 }
 
-                // --- CUSTOM LARACLOAK HANDLERS ---
-                const successMsg = result.headers.get('X-Laracloak-Success');
-                const redirectUrl = result.headers.get('X-Laracloak-Redirect');
-
-                if (successMsg) {
-                    messageHtml = this.hex2utf8(successMsg);
-                }
-
-                if (redirectUrl) {
-                    messageHtml += `<p class="mt-4"><small>Redireccionando...</small></p>`;
-                }
-                // --- END CUSTOM HANDLERS ---
-
-                successBox.innerHTML = messageHtml;
+                if (canRedirect) content.append(textElement('p', 'Redireccionando...', 'mt-4'));
+                successBox.replaceChildren(content);
                 successBox.style.display = 'block';
                 this.form.reset();
 
-                if (redirectUrl) {
-                    setTimeout(() => location.href = redirectUrl, 2000);
-                }
+                if (canRedirect) setTimeout(() => location.assign(redirect.href), 2000);
 
             } catch (err) {
                 console.error(err);
@@ -217,51 +229,30 @@ class WidgetRenderer {
 
     // 1. KPI / Stat Card (Enhanced)
     renderKPI(config, data) {
-        // Data format: "123" OR { value: "123", delta: { value: "+5%", color: "success" } }
-        let value = data;
-        let deltaHtml = '';
+        const body = this.container.querySelector('.widget-body');
+        const stat = textElement('div', data && typeof data === 'object' ? (data.value ?? '--') : data, 'stat-value');
+        stat.style.cssText = 'display:flex; align-items:baseline;';
 
-        if (typeof data === 'object' && data !== null) {
-            value = data.value ?? '--';
-            if (data.delta) {
-                const color = data.delta.color || 'neutral'; // success, danger, warning, neutral
-                const deltaVal = data.delta.value ?? '';
-                const colorMap = { success: '#10b981', danger: '#ef4444', warning: '#f59e0b', neutral: '#94a3b8' };
-                deltaHtml = `<span style="font-size: 0.8rem; color: ${colorMap[color]}; margin-left: 8px;">${deltaVal}</span>`;
-            }
+        if (data?.delta) {
+            const colors = { success: '#10b981', danger: '#ef4444', warning: '#f59e0b', neutral: '#94a3b8' };
+            const delta = textElement('span', data.delta.value);
+            delta.style.cssText = 'font-size:0.8rem; margin-left:8px;';
+            delta.style.color = Object.hasOwn(colors, data.delta.color) ? colors[data.delta.color] : colors.neutral;
+            stat.append(delta);
         }
-
-        const html = `
-            <div class="stat-value" style="display:flex; align-items:baseline;">
-                ${value} ${deltaHtml}
-            </div>
-            ${config.desc ? `<div class="stat-desc">${config.desc}</div>` : ''}
-        `;
-        this.container.querySelector('.widget-body').innerHTML = html;
+        body.replaceChildren(stat);
+        if (config.desc) body.append(textElement('div', config.desc, 'stat-desc'));
     }
 
-    // 2. Alert Card
     renderAlert(config, data) {
-        // Data: "System Normal" OR { title: "Error", status: "danger", time: "2m ago" }
-        let status = config.status || 'info';
-        let title = typeof data === 'string' ? data : (data?.title ?? '--');
-
-        if (typeof data === 'object' && data?.status) status = data.status;
-
-        const colorMap = {
-            info: 'var(--info)',
-            success: 'var(--success)',
-            warning: 'var(--warning)',
-            danger: 'var(--danger)'
-        };
-
-        this.container.style.borderLeft = `4px solid ${colorMap[status] || colorMap.info}`;
-
-        const html = `
-            <div class="stat-value" style="font-size:1.2rem;">${title}</div>
-            ${data?.time ? `<div class="stat-desc">${data.time}</div>` : ''}
-        `;
-        this.container.querySelector('.widget-body').innerHTML = html;
+        const status = data?.status || config.status || 'info';
+        const colors = { info: 'var(--info)', success: 'var(--success)', warning: 'var(--warning)', danger: 'var(--danger)' };
+        this.container.style.borderLeft = '4px solid ' + (Object.hasOwn(colors, status) ? colors[status] : colors.info);
+        const title = textElement('div', typeof data === 'string' ? data : (data?.title ?? '--'), 'stat-value');
+        title.style.fontSize = '1.2rem';
+        const body = this.container.querySelector('.widget-body');
+        body.replaceChildren(title);
+        if (data?.time) body.append(textElement('div', data.time, 'stat-desc'));
     }
 
     // 3. Progress Card
@@ -294,10 +285,13 @@ class WidgetRenderer {
 
         if (Array.isArray(data)) {
             // Simple array [10, 20, 30] -> Assume single series
-            series = [{ name: config.label || 'Data', data: data }];
-        } else if (typeof data === 'object') {
-            series = data.series || [];
-            categories = data.categories || [];
+            series = [{ name: safeChartLabel(config.label || 'Data'), data: data.map(chartPoint) }];
+        } else if (data && typeof data === 'object') {
+            series = Array.isArray(data.series) ? data.series.map(entry => {
+                if (!entry || typeof entry !== 'object') return chartPoint(entry);
+                return { name: safeChartLabel(entry.name), data: chartPoint(entry.data) };
+            }) : [];
+            categories = Array.isArray(data.categories) ? data.categories.map(safeChartLabel) : [];
         }
 
         // Determine Chart Type
@@ -357,8 +351,8 @@ class WidgetRenderer {
             options.chart.height = 60;
             options.stroke.width = 2;
 
-            if (data.history) {
-                series = [{ name: config.label || 'Data', data: data.history }];
+            if (Array.isArray(data?.history)) {
+                series = [{ name: safeChartLabel(config.label || 'Data'), data: data.history.map(chartPoint) }];
                 options.series = series;
 
                 // Stabilize DOM for Sparkline (Don't destroy container on every update)
@@ -396,14 +390,14 @@ class WidgetRenderer {
                     endAngle: 135,
                     dataLabels: {
                         name: { show: false },
-                        value: { offsetY: 10, fontSize: '24px', color: '#f8fafc', formatter: (val) => val + (config.units || '') }
+                        value: { offsetY: 10, fontSize: '24px', color: '#f8fafc', formatter: (val) => val + safeChartLabel(config.units || '') }
                     }
                 }
             };
             // Gauge usually expects a single number in series array [75]
             if (typeof data === 'number' || (data && typeof data === 'object' && data.value !== undefined)) {
                 const val = (typeof data === 'number') ? data : data.value;
-                options.series = [val];
+                options.series = [Number(val) || 0];
             }
         }
 
@@ -422,92 +416,69 @@ class WidgetRenderer {
     }
 
     renderTable(tableConfig, data) {
-        // Data: Array of objects
         const rows = Array.isArray(data) ? data : [];
         const body = this.container.querySelector('.widget-body');
-
         if (rows.length === 0) {
-            body.innerHTML = `<div class="text-center text-muted p-4">No data available</div>`;
+            body.replaceChildren(textElement('div', 'No data available', 'text-center text-muted p-4'));
             return;
         }
 
-        let html = `<div class="table-responsive"><table class="datatable"><thead><tr>`;
+        const columns = tableConfig.columns?.length
+            ? tableConfig.columns
+            : Object.keys(rows[0] ?? {}).map(key => ({ key, label: key }));
+        const wrapper = textElement('div', '', 'table-responsive');
+        const table = textElement('table', '', 'datatable');
+        const head = table.createTHead().insertRow();
+        columns.forEach(column => head.append(textElement('th', column.label || column.key)));
 
-        // Headers
-        const columns = tableConfig.columns || [];
-        if (columns.length === 0 && rows.length > 0) {
-            // Auto-detect columns from first row if not specified
-            Object.keys(rows[0]).forEach(k => columns.push({ key: k, label: k }));
-        }
-
-        columns.forEach(col => {
-            html += `<th>${col.label || col.key}</th>`;
-        });
-        html += `</tr></thead><tbody>`;
-
-        // Rows
+        const tbody = table.createTBody();
         rows.forEach((row, index) => {
-            html += `<tr>`;
-            columns.forEach(col => {
-                let val = row[col.key] ?? '-';
-
-                // Leaderboard logic: Add rank if requested
-                if (tableConfig.type === 'leaderboard' && col.key === '#') {
-                    val = typeof row.rank !== 'undefined' ? row.rank : (index + 1);
-                    if (val === 1) val = '🥇';
-                    if (val === 2) val = '🥈';
-                    if (val === 3) val = '🥉';
+            const tr = tbody.insertRow();
+            columns.forEach(column => {
+                let value = row?.[column.key] ?? '-';
+                if (tableConfig.type === 'leaderboard' && column.key === '#') {
+                    const rank = row?.rank ?? index + 1;
+                    value = ['🥇', '🥈', '🥉'][rank - 1] ?? rank;
                 }
-
-                html += `<td>${val}</td>`;
+                tr.insertCell().textContent = value;
             });
-            html += `</tr>`;
         });
-
-        html += `</tbody></table></div>`;
-        body.innerHTML = html;
+        wrapper.append(table);
+        body.replaceChildren(wrapper);
     }
 
     renderTimeline(config, data) {
-        // Data: [{ time: "10:00", title: "Deploy", type: "success" }, ...]
-        const events = Array.isArray(data) ? data : [];
-        const body = this.container.querySelector('.widget-body');
-
-        let html = `<div style="display:flex; flex-direction:column; gap:1rem; padding-left:0.5rem;">`;
-        events.forEach(ev => {
-            const color = ev.type === 'error' ? '#ef4444' : (ev.type === 'success' ? '#10b981' : '#94a3b8');
-            html += `
-                <div style="display:flex; gap:1rem; align-items:flex-start; position:relative;">
-                    <div style="min-width:60px; font-size:0.8rem; color:#94a3b8; text-align:right;">${ev.time || ''}</div>
-                    <div style="width:2px; background:#334155; position:absolute; left:70px; top:0; bottom:-1rem;"></div>
-                    <div style="min-width:10px; height:10px; border-radius:50%; background:${color}; position:relative; z-index:2; margin-top:5px;"></div>
-                    <div style="flex:1;">
-                        <div style="font-weight:600; font-size:0.9rem;">${ev.title}</div>
-                        ${ev.desc ? `<div style="font-size:0.8rem; color:#64748b;">${ev.desc}</div>` : ''}
-                    </div>
-                </div>
-             `;
-        });
-        html += `</div>`;
-        body.innerHTML = html;
+        const timeline = document.createElement('div');
+        timeline.style.cssText = 'display:flex; flex-direction:column; gap:1rem; padding-left:0.5rem;';
+        for (const event of Array.isArray(data) ? data : []) {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex; gap:1rem; align-items:flex-start;';
+            const time = textElement('span', event?.time, 'text-muted');
+            time.style.cssText = 'min-width:60px; text-align:right;';
+            const dot = document.createElement('span');
+            dot.style.cssText = 'min-width:10px; height:10px; border-radius:50%; margin-top:5px;';
+            dot.style.backgroundColor = event?.type === 'error' ? '#ef4444' : (event?.type === 'success' ? '#10b981' : '#94a3b8');
+            const detail = document.createElement('div');
+            detail.append(textElement('strong', event?.title));
+            if (event?.desc) detail.append(textElement('div', event.desc, 'text-muted'));
+            row.append(time, dot, detail);
+            timeline.append(row);
+        }
+        this.container.querySelector('.widget-body').replaceChildren(timeline);
     }
 
     renderLogs(config, data) {
-        // Log Stream
-        const logs = Array.isArray(data) ? data : [];
-        const body = this.container.querySelector('.widget-body');
-
-        let html = `<div style="background:#0f172a; padding:1rem; border-radius:6px; font-family:monospace; font-size:0.8rem; max-height:300px; overflow-y:auto;">`;
-        logs.forEach(log => {
-            const color = log.level === 'error' ? '#f87171' : (log.level === 'warn' ? '#fbbf24' : '#94a3b8');
-            html += `<div style="margin-bottom:4px; border-bottom:1px solid #1e293b; padding-bottom:2px;">
-                <span style="color:#64748b; margin-right:8px;">${log.time || ''}</span>
-                <span style="color:${color}; font-weight:bold; margin-right:8px;">[${(log.level || 'INFO').toUpperCase()}]</span>
-                <span style="color:#e2e8f0;">${log.message}</span>
-             </div>`;
-        });
-        html += `</div>`;
-        body.innerHTML = html;
+        const stream = document.createElement('div');
+        stream.style.cssText = 'background:#0f172a; padding:1rem; border-radius:6px; font-family:monospace; font-size:0.8rem; max-height:300px; overflow-y:auto;';
+        for (const log of Array.isArray(data) ? data : []) {
+            const row = document.createElement('div');
+            row.style.cssText = 'margin-bottom:4px; border-bottom:1px solid #1e293b; padding-bottom:2px;';
+            const level = textElement('strong', '[' + String(log?.level || 'info').toUpperCase() + '] ');
+            level.style.color = log?.level === 'error' ? '#f87171' : (log?.level === 'warn' ? '#fbbf24' : '#94a3b8');
+            row.append(textElement('span', (log?.time ?? '') + ' ', 'text-muted'), level, textElement('span', log?.message));
+            stream.append(row);
+        }
+        this.container.querySelector('.widget-body').replaceChildren(stream);
     }
 
     renderHTML(config, data) {
@@ -722,15 +693,11 @@ class DashboardHandler {
 
             const response = await Api.post(`/front/${this.slug}/action`, {}, { signal: controller.signal });
 
-            console.group(`Dashboard Data Received [${new Date().toLocaleTimeString()}]`);
-            console.log('Payload:', response.payload);
-
             if (response.type === 'json') {
                 this.updateWidgets(response.payload);
             } else {
                 console.warn('Expected JSON response but received:', response.type);
             }
-            console.groupEnd();
         } catch (err) {
             if (err.name === 'AbortError') {
                 console.debug('Dashboard fetch aborted');

@@ -4,8 +4,10 @@
 
 @push('styles')
     <!-- Tom Select -->
-    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.7.0/dist/css/tom-select.css" rel="stylesheet"
+        integrity="sha384-B/H8sXl4wDPf/YouYPItG+KRgV+bL7+e3G67BKuzPXm4h/o4ToGfQ+2VcemgFJ6Q" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.7.0/dist/js/tom-select.complete.min.js"
+        integrity="sha384-6MTvOa3EHHoM7xZpNAMYb7CudHNfwio+DW1LFx1HBz6Udh5eW8hJjh4HKUsg7MoO" crossorigin="anonymous"></script>
     <style>
         /* Global Tom Select Fixes for current themes */
         .ts-control {
@@ -98,12 +100,12 @@
                     </a>
                 @endif
 
-                @if(auth()->user()->role === 'admin')
+                @can('viewAny', \App\Models\Credential::class)
                     <a href="{{ route('panel.credentials.index') }}"
                         class="nav-link {{ request()->routeIs('panel.credentials*') ? 'active' : '' }}">
-                        <span>🔑</span> {{ __('Credentials') }}
+                        <span>🔑</span> {{ auth()->user()->role === 'admin' ? __('Credentials') : __('My Credentials') }}
                     </a>
-                @endif
+                @endcan
             </nav>
             <div style="margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--border);">
                 <a href="{{ route('profile.show') }}"

@@ -9,6 +9,10 @@ Laracloak se configura principalmente a través de variables de entorno en el ar
 - `APP_URL`: La URL base de la aplicación (vital para generar enlaces correctamente).
 - `APP_KEY`: Clave de encriptación de Laravel. Generada con `php artisan key:generate`.
 
+En producción, usa HTTPS y define `APP_DEBUG=false` y `SESSION_SECURE_COOKIE=true`. Conserva una copia de `APP_KEY` con acceso restringido. Laracloak la necesita para descifrar los destinos y las credenciales guardados.
+
+La [guía del proxy](./upstream_proxy.md) explica el transporte upstream y el acceso a redes privadas.
+
 ### Base de Datos
 Por defecto usamos SQLite para mayor sencillez:
 ```env

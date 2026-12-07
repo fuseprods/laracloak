@@ -24,7 +24,7 @@ class PagePolicy
      */
     public function view(User $user, Page $page): bool
     {
-        return $user->hasAccessToPage($page, 'can_view');
+        return $page->is_published && $user->hasAccessToPage($page, 'can_view');
     }
 
     /**
@@ -40,7 +40,7 @@ class PagePolicy
      */
     public function update(User $user, Page $page): bool
     {
-        return $user->hasAccessToPage($page, 'can_edit');
+        return in_array($user->role, ['admin', 'editor'], true) && $user->hasAccessToPage($page, 'can_edit');
     }
 
     /**
@@ -48,7 +48,7 @@ class PagePolicy
      */
     public function delete(User $user, Page $page): bool
     {
-        return $user->hasAccessToPage($page, 'can_edit');
+        return $this->update($user, $page);
     }
 
     /**

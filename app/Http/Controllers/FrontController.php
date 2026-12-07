@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 
 use App\Models\Page;
 use App\Services\UpstreamService;
+use App\Services\UpstreamResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -20,7 +21,7 @@ class FrontController extends Controller
 
     public function show(string $slug)
     {
-        $page = Page::where('slug', $slug)->firstOrFail();
+        $page = Page::where('slug', $slug)->where('is_published', true)->firstOrFail();
 
         // Authorization: Default Deny handled by Policy
         Gate::authorize('view', $page);
@@ -30,88 +31,72 @@ class FrontController extends Controller
 
     public function proxy(Request $request, string $slug)
     {
-        $page = Page::where('slug', $slug)->firstOrFail();
+        $page = Page::where('slug', $slug)->where('is_published', true)->firstOrFail();
 
         // Authorization: Check view permission first
         Gate::authorize('view', $page);
-
-        // TODO: Validate Input based on Page Config
 
         try {
             $response = $this->upstream->call(
                 $page->destination_url,
                 $page->upstream_method,
-                $request->all(),
+                $request->except('_token', '_method'),
                 $page->credential
             );
 
-            $contentType = $response->header('Content-Type');
+            $contentType = strtolower(trim(explode(';', $response->header('Content-Type'), 2)[0]));
             $body = $response->body();
+            $download = false;
 
-            // Sanitize JSON responses to prevent data leaks (headers, internal URLs)
-            if (str_contains($contentType, 'application/json')) {
-                $json = json_decode($body, true);
-                if (json_last_error() === JSON_ERROR_NONE) {
-                    $json = $this->sanitizeResponse($json, $page->response_filters ?? []);
-                    $body = json_encode($json);
-                }
-            }
-
-            // Passthrough Content-Type and Body
-            $finalContentType = $contentType;
-            if (str_contains($contentType, 'application/json')) {
-                $finalContentType = 'application/json';
+            if ($response->status() === 204 || $response->status() === 205) {
+                $contentType = 'text/plain';
+            } elseif ($contentType === 'application/json' || str_ends_with($contentType, '+json')) {
+                $contentType = 'application/json';
+                $data = json_decode($body, false, 512, JSON_THROW_ON_ERROR);
+                $body = json_encode(UpstreamResponse::filter($data, $page->response_filters ?? []), JSON_THROW_ON_ERROR);
+            } elseif (! in_array($contentType, [
+                'text/plain', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif',
+                'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/mp4', 'audio/webm',
+                'video/mp4', 'video/ogg', 'video/webm', 'video/quicktime',
+            ], true)) {
+                $contentType = 'application/octet-stream';
+                $download = true;
             }
 
             $resp = response($body, $response->status())
-                ->header('Content-Type', $finalContentType);
+                ->header('Content-Type', $contentType)
+                ->header('X-Content-Type-Options', 'nosniff')
+                ->header('Cache-Control', 'private, no-store');
+
+            if ($download) {
+                $resp->header('Content-Disposition', 'attachment; filename="upstream-response"');
+            }
 
             if ($page->success_message) {
                 $resp->header('X-Laracloak-Success', bin2hex($page->success_message)); // Hex encode to avoid header issues with non-ascii
             }
-            if ($page->redirect_url) {
+            if ($page->redirect_url && filter_var($page->redirect_url, FILTER_VALIDATE_URL)
+                && in_array(parse_url($page->redirect_url, PHP_URL_SCHEME), ['http', 'https'], true)
+                && parse_url($page->redirect_url, PHP_URL_USER) === null
+                && ! str_contains($page->redirect_url, '\\')) {
                 $resp->header('X-Laracloak-Redirect', $page->redirect_url);
             }
 
             return $resp;
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::warning('Front proxy request failed', [
                 'page_id' => $page->id,
-                'slug' => $page->slug,
                 'status' => 503,
-                'error' => $e->getMessage(),
+                'exception_class' => $e::class,
             ]);
 
             // Never expose internal upstream/debug details to front users.
             return response()->json([
                 'error' => __('Service temporarily unavailable.'),
                 'code' => '503',
-            ], 503);
+            ], 503)->header('Cache-Control', 'private, no-store');
         }
     }
 
-    /**
-     * Recursively remove sensitive keys from the response.
-     */
-    private function sanitizeResponse(array $data, array $customFilters = []): array
-    {
-        $sensitiveKeys = array_merge(
-            ['headers', 'webhookUrl', 'executionMode', 'stack', 'debug', 'request'],
-            $customFilters
-        );
-
-        foreach ($data as $key => $value) {
-            if (in_array($key, $sensitiveKeys, true)) {
-                unset($data[$key]);
-                continue;
-            }
-
-            if (is_array($value)) {
-                $data[$key] = $this->sanitizeResponse($value, $customFilters);
-            }
-        }
-
-        return $data;
-    }
 }

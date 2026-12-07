@@ -119,9 +119,12 @@
             <div class="form-group mb-8">
                 <label for="allowed_domains">{{ __('Allowed Domains (Whitelist)') }}</label>
                 <textarea id="allowed_domains" name="allowed_domains" rows="5" class="code-input"
-                    placeholder="*.api-service.com">{{ old('allowed_domains', implode("\n", $credential->allowed_domains ?? [])) }}</textarea>
+                    placeholder="{{ $credential->is_personal ? 'api.example.com' : '*.api-service.com' }}"
+                    @required($credential->is_personal)>{{ old('allowed_domains', implode("\n", $credential->allowed_domains ?? [])) }}</textarea>
                 <small class="helper-text">
-                    {{ __('Enter one domain pattern per line. Wildcards (*) are supported.') }}
+                    {{ $credential->is_personal
+                        ? __('Enter exact hostnames or IP addresses for personal credentials.')
+                        : __('Enter one domain pattern per line. Wildcards (*) are supported.') }}
                 </small>
                 @error('allowed_domains') <div class="error-text">{{ $message }}</div>
                 @enderror
@@ -131,6 +134,59 @@
                 <button type="submit" class="btn btn-primary">{{ __('Update Credential') }}</button>
             </div>
         </form>
+        @if ($credential->is_personal)
+            <section class="card">
+                <h2>{{ __('Personal credential') }}</h2>
+                <p>{{ __('Users with access to a published page can use its integration. Deactivating this credential stops all pages that use it.') }}</p>
+                <form method="POST" action="{{ route('panel.credentials.status', $credential) }}">
+                    @csrf
+                    @method('PATCH')
+                    <input type="hidden" name="is_active" value="{{ $credential->is_active ? 0 : 1 }}">
+                    <button class="btn btn-secondary" type="submit">
+                        {{ $credential->is_active ? __('Deactivate credential') : __('Activate credential') }}
+                    </button>
+                </form>
+            </section>
+        @else
+        <section class="card">
+            <h2>{{ __('Editor delegations') }}</h2>
+            @foreach ($delegations as $delegation)
+                <form method="POST" action="{{ route('panel.credentials.delegations.destroy', [$credential, $delegation->id]) }}">
+                    @csrf
+                    @method('DELETE')
+                    <p>{{ $delegation->user->name }} · {{ $delegation->method }} {{ $delegation->destination }}</p>
+                    <button class="btn btn-secondary" type="submit">{{ __('Revoke delegation') }}</button>
+                </form>
+            @endforeach
+
+            @if ($editors->isNotEmpty())
+                <form method="POST" action="{{ route('panel.credentials.delegations.store', $credential) }}">
+                    @csrf
+                    <div class="form-group">
+                        <label for="delegation-editor">{{ __('Editor') }}</label>
+                        <select id="delegation-editor" name="user_id" class="form-control" required>
+                            @foreach ($editors as $editor)
+                                <option value="{{ $editor->id }}" @selected(old('user_id') == $editor->id)>{{ $editor->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="delegation-destination">{{ __('Exact destination URL') }}</label>
+                        <input id="delegation-destination" name="destination" class="form-control" type="url" required
+                            maxlength="2048" value="{{ old('destination') }}">
+                    </div>
+                    <div class="form-group">
+                        <label for="delegation-method">{{ __('Method') }}</label>
+                        <select id="delegation-method" name="method" class="form-control">
+                            <option @selected(old('method') === 'GET')>GET</option>
+                            <option @selected(old('method') === 'POST')>POST</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary">{{ __('Grant delegation') }}</button>
+                </form>
+            @endif
+        </section>
+        @endif
     </div>
 
     <script>

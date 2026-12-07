@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Page;
 use App\Models\AuditLog;
+use App\Services\PageIntegration;
+use App\Services\UpstreamResponse;
 use App\Services\UpstreamService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -11,7 +13,6 @@ use App\Models\Category;
 use App\Models\User;
 use App\Models\Group;
 use App\Models\Permission;
-use Illuminate\Support\Str;
 
 class PagesController extends Controller
 {
@@ -209,94 +210,38 @@ class PagesController extends Controller
     /**
      * Test connection to the upstream service and see filtered results.
      */
-    public function testUpstream(Request $request)
+    public function testUpstream(Request $request, PageIntegration $integrations, UpstreamService $upstream)
     {
         \Illuminate\Support\Facades\Gate::authorize('create', Page::class);
 
-        $validated = $request->validate([
-            'destination_url' => ['required', 'url'],
+        $data = $request->validate([
+            'destination_url' => ['required', 'url:http,https', 'max:2048'],
             'upstream_method' => ['required', Rule::in(['GET', 'POST'])],
-            'credential_id' => ['nullable', 'exists:credentials,id'],
+            'credential_id' => ['nullable', 'integer', 'exists:credentials,id'],
             'response_filters' => ['nullable', 'string'],
         ]);
 
-        $filters = array_filter(array_map('trim', explode(',', $request->response_filters ?? '')));
-        $credential = $request->credential_id ? \App\Models\Credential::find($request->credential_id) : null;
-
-        if ($credential && !$credential->isDomainAllowed($validated['destination_url'])) {
-            return response()->json([
-                'ok' => false,
-                'message' => $this->sanitizeDebugMessage(
-                    __("The URL domain is not allowed by the selected credential ':name'.", ['name' => $credential->name])
-                ),
-            ], 422);
-        }
+        $credential = $integrations->authorize($request->user(), $data);
+        $filters = array_map('trim', explode(',', $data['response_filters'] ?? ''));
 
         try {
-            $upstream = app(UpstreamService::class);
-            $response = $upstream->call($validated['destination_url'], $validated['upstream_method'], [], $credential);
-
-            $contentType = $response->header('Content-Type');
-            $body = $response->body();
-
-            if (str_contains($contentType, 'application/json')) {
-                $json = json_decode($body, true);
-                if (json_last_error() === JSON_ERROR_NONE) {
-                    $json = $this->applyFilters($json, $filters);
-                    return response()->json([
-                        'ok' => true,
-                        'message' => __('Connection successful.'),
-                        'status' => $response->status(),
-                        'content_type' => $contentType,
-                        'payload' => $json,
-                    ]);
-                }
-            }
+            $response = $upstream->call($data['destination_url'], $data['upstream_method'], [], $credential);
+            $contentType = strtolower(trim(explode(';', $response->header('Content-Type'), 2)[0]));
+            $json = $contentType === 'application/json' || str_ends_with($contentType, '+json');
 
             return response()->json([
                 'ok' => true,
-                'message' => __('Connection successful, but the response is not JSON.'),
+                'message' => $json ? __('Connection successful.') : __('Connection successful, but the response is not JSON.'),
                 'status' => $response->status(),
-                'content_type' => $contentType,
-                'payload' => null,
-            ]);
-
-        } catch (\Exception $e) {
+                'content_type' => $json ? 'application/json' : 'application/octet-stream',
+                'payload' => $json ? UpstreamResponse::filter(json_decode($response->body(), false, 512, JSON_THROW_ON_ERROR), $filters) : null,
+            ])->header('Cache-Control', 'private, no-store');
+        } catch (\Throwable) {
             return response()->json([
                 'ok' => false,
-                'message' => $this->sanitizeDebugMessage($e->getMessage()),
+                'message' => __('Connection test failed.'),
             ], 422);
         }
-    }
-
-    private function sanitizeDebugMessage(string $message): string
-    {
-        $sanitized = strip_tags($message);
-        $sanitized = preg_replace('/[\r\n\t]+/', ' ', $sanitized) ?? '';
-        $sanitized = preg_replace('/\s{2,}/', ' ', $sanitized) ?? '';
-        $sanitized = trim($sanitized);
-
-        if ($sanitized === '') {
-            return __('Connection test failed.');
-        }
-
-        return Str::limit($sanitized, 240);
-    }
-
-    private function applyFilters(array $data, array $customFilters): array
-    {
-        $sensitiveKeys = array_merge(['headers', 'webhookUrl', 'executionMode', 'stack', 'debug', 'request'], $customFilters);
-
-        foreach ($data as $key => $value) {
-            if (in_array($key, $sensitiveKeys, true)) {
-                unset($data[$key]);
-                continue;
-            }
-            if (is_array($value)) {
-                $data[$key] = $this->applyFilters($value, $customFilters);
-            }
-        }
-        return $data;
     }
 
     protected function logAction($action, $targetType, $targetId, $oldValues, $newValues)

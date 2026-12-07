@@ -70,66 +70,6 @@ class User extends Authenticatable
      */
     public function hasAccessToPage(Page $page, string $attribute = 'can_view'): bool
     {
-        // Admins can see and do everything
-        if ($this->role === 'admin') {
-            return true;
-        }
-
-        // 1. Direct Page Permission
-        if (
-            $this->permissions()
-                ->where('object_type', Page::class)
-                ->where('object_id', $page->id)
-                ->where($attribute, true)
-                ->exists()
-        ) {
-            return true;
-        }
-
-        // 2. Direct Category Permission (User has access to Category the page belongs to)
-        $categoryIds = $page->categories()->pluck('categories.id');
-        if ($categoryIds->isNotEmpty()) {
-            if (
-                $this->permissions()
-                    ->where('object_type', Category::class)
-                    ->whereIn('object_id', $categoryIds)
-                    ->where($attribute, true)
-                    ->exists()
-            ) {
-                return true;
-            }
-        }
-
-        // 3. Group Permissions
-        $groupIds = $this->groups()->pluck('groups.id');
-        if ($groupIds->isNotEmpty()) {
-            // 3a. Group to Page access
-            if (
-                Permission::where('subject_type', Group::class)
-                    ->whereIn('subject_id', $groupIds)
-                    ->where('object_type', Page::class)
-                    ->where('object_id', $page->id)
-                    ->where($attribute, true)
-                    ->exists()
-            ) {
-                return true;
-            }
-
-            // 3b. Group to Category access
-            if ($categoryIds->isNotEmpty()) {
-                if (
-                    Permission::where('subject_type', Group::class)
-                        ->whereIn('subject_id', $groupIds)
-                        ->where('object_type', Category::class)
-                        ->whereIn('object_id', $categoryIds)
-                        ->where($attribute, true)
-                        ->exists()
-                ) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        return Page::query()->whereKey($page->getKey())->accessibleTo($this, $attribute)->exists();
     }
 }

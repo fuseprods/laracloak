@@ -29,6 +29,7 @@
                     </div>
                 </div>
 
+                @if (auth()->user()->role === 'admin')
                 <div class="form-group">
                     <label for="category-select">{{ __('Categories') }}</label>
                     <select id="category-select" name="categories[]" multiple>
@@ -37,6 +38,7 @@
                         @endforeach
                     </select>
                 </div>
+                @endif
             </div>
 
             <div
@@ -141,6 +143,7 @@
                             method: 'POST',
                             headers: {
                                 'Content-Type': 'application/json',
+                                'Accept': 'application/json',
                                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
                             },
                             body: JSON.stringify(data)
@@ -258,7 +261,9 @@
                 });
             </script>
 
+            @if (auth()->user()->role === 'admin')
             @include('panel.pages.partials.permissions', ['object' => $dashboard])
+            @endif
 
             <div
                 style="margin-top: 2rem; background: rgba(0,0,0,0.1); padding: 1.5rem; border-radius: 0.5rem; border: 1px solid var(--border); display: flex; align-items: center; gap: 1rem;">
@@ -279,7 +284,8 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-            new TomSelect('#category-select', { plugins: ['remove_button'] });
+            const categorySelect = document.getElementById('category-select');
+            if (categorySelect && window.TomSelect) new TomSelect(categorySelect, { plugins: ['remove_button'] });
         });
     </script>
 @endsection

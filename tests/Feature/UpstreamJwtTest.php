@@ -36,7 +36,7 @@ class UpstreamJwtTest extends TestCase
             'https://example.com/*' => Http::response('ok', 200),
         ]);
 
-        $service = new UpstreamService();
+        $service = app(UpstreamService::class);
         $service->call('https://example.com/api/resource', 'GET', [], $credential);
 
         Http::assertSent(function ($request) use ($secret) {
@@ -75,7 +75,7 @@ class UpstreamJwtTest extends TestCase
             'https://example.com/*' => Http::response('ok', 200),
         ]);
 
-        $service = new UpstreamService();
+        $service = app(UpstreamService::class);
         $service->call('https://example.com/api/resource', 'GET', [], $credential);
 
         Http::assertSent(function ($request) use ($staticToken) {

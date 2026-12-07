@@ -1,32 +1,33 @@
-# Upstream Proxy 🛡️
+# Upstream proxy
 
-Laracloak acts as a secure bridge between the end-user and your automation services (such as n8n, Make, or custom APIs). Its primary mission is to protect your infrastructure by never exposing upstream credentials, URLs, or internal logic directly to the browser.
+Users can open and run published pages for which they have view permission. The browser sends the request to Laracloak. Laracloak checks the destination and makes the upstream request from the server.
 
-## 🔒 How it Works
+## Destinations and credentials
 
-When a user interacts with a Form or Dashboard in Laracloak:
+- Use HTTPS for public upstream destinations and for requests with credentials. Choose POST for forms and GET or POST for dashboards.
+- Administrators create shared credentials in **Panel → Credentials**. Laracloak supports Basic Auth, custom headers and JWT. Set the allowed hostnames on each credential. A wildcard such as `*.example.com` permits subdomains for shared credentials.
+- To delegate a credential to an editor, open **Editor delegations** on the credential and select the editor, exact destination URL and HTTP method. The grant covers saving that integration and testing it from the panel. Revocation prevents new configuration and diagnostics. Published pages continue using their saved integration subject to the runtime policy.
 
-1.  **Request Capture**: Laracloak receives the request on its own backend.
-2.  **Authentication & Authorization**: The system verifies that the user has the required permissions (Role-Based Access Control - RBAC).
-3.  **Credential Injection**: Laracloak retrieves the encrypted credentials for the target service and injects them into the request (e.g., Bearer tokens, Basic Auth).
-4.  **Backend Execution**: The request is sent from server to server (Laracloak -> Upstream Service).
-5.  **Response Sanitization**: Laracloak receives the response, removes sensitive headers or internal data, and delivers only the necessary information to the user's browser.
+![Credential management](./assets/credentials_management.png)
 
-## 🛠️ Configuration
+### Personal credentials
 
-Credentials for upstream services are configured in the `.env` file or via the administrative panel (depending on the specific module).
+Editors can register their own credentials in **Panel → My Credentials** and select them on forms and dashboards they can edit. Enter exact hostnames or IP addresses for personal credentials. Users with view permission can run the integration on a published page.
 
-### Key Variables
+The owner can rotate or deactivate a personal credential. Deactivation blocks new requests from every linked page. Remove the credential from its pages before deleting it.
 
-| Variable | Description |
-| :--- | :--- |
-| `UPSTREAM_URL` | The base URL of the service (e.g., `https://n8n.yourdomain.com`). |
-| `UPSTREAM_AUTH_TYPE` | Type of authentication (e.g., `Header`, `Basic`, `None`). |
-| `UPSTREAM_AUTH_VALUE` | The credential itself (encrypted in the database). |
+## Private upstreams
 
-## 🛡️ Security Advantages
+The server operator can authorize a private origin and its expected address ranges. The origin includes the scheme, DNS hostname and port when nonstandard. Use the private CIDR of the service, for example:
 
-*   **No exposed URLs**: The user only sees your Laracloak domain.
-*   **Encrypted Credentials**: Tokens are never stored in plain text and never leave the server.
-*   **CORS Protection**: Since requests are made from the backend, you avoid browser-level Cross-Origin Resource Sharing issues.
-*   **Audit Log**: Every request through the proxy is logged for security monitoring.
+```dotenv
+UPSTREAM_PRIVATE_ORIGINS='{"https://worker.internal.example:8443":["10.20.30.0/24"]}'
+```
+
+All resolved addresses must be inside the configured ranges. RFC 1918 IPv4 and unique-local IPv6 are eligible. Loopback and link-local addresses are blocked. The proxy uses the validated address and rejects redirects. For credential-free private HTTP, authorize that exact HTTP origin.
+
+## Responses and diagnostics
+
+Laracloak filters JSON keys such as `headers`, `webhookUrl`, `executionMode`, `stack`, `debug` and `request`. Add comma-separated page filters for integration-specific fields. Configure the automation to return only data that the page's audience should see.
+
+Forms can show plain text and approved image, audio and video formats. Active formats are offered as downloads. The panel diagnostic shows filtered JSON or a generic failure message and uses the same outbound policy as the proxy.

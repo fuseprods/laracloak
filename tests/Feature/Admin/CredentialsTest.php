@@ -25,14 +25,19 @@ class CredentialsTest extends TestCase
 
     public function test_admin_can_access_credentials_index()
     {
-        $response = $this->actingAs($this->admin)->get(route('admin.credentials.index'));
+        $response = $this->actingAs($this->admin)->get(route('panel.credentials.index'));
         $response->assertStatus(200);
     }
 
-    public function test_editor_cannot_access_credentials_index()
+    public function test_editor_can_access_their_credentials_without_seeing_shared_credentials()
     {
-        $response = $this->actingAs($this->editor)->get(route('admin.credentials.index'));
-        $response->assertForbidden(); // Should be 403
+        Credential::create([
+            'name' => 'Only visible to administrators', 'type' => 'header',
+            'auth_key' => 'X-Example', 'auth_value' => 'fixture', 'allowed_domains' => ['api.example.test'],
+        ]);
+
+        $this->actingAs($this->editor)->get(route('panel.credentials.index'))
+            ->assertOk()->assertDontSee('Only visible to administrators');
     }
 
     public function test_admin_can_create_credential()
@@ -45,9 +50,9 @@ class CredentialsTest extends TestCase
             'allowed_domains' => "*.example.com\napi.test.com"
         ];
 
-        $response = $this->actingAs($this->admin)->post(route('admin.credentials.store'), $data);
+        $response = $this->actingAs($this->admin)->post(route('panel.credentials.store'), $data);
 
-        $response->assertRedirect(route('admin.credentials.index'));
+        $response->assertRedirect(route('panel.credentials.index'));
         $this->assertDatabaseHas('credentials', ['name' => 'Test API Key', 'type' => 'header']);
 
         $credential = Credential::where('name', 'Test API Key')->first();
@@ -67,7 +72,7 @@ class CredentialsTest extends TestCase
         ]);
 
         // 1. Try creating page with INVALID domain for this credential
-        $response = $this->actingAs($this->admin)->post(route('admin.pages.store'), [
+        $response = $this->actingAs($this->admin)->post(route('panel.forms.store'), [
             'slug' => 'fail-page',
             'type' => 'form',
             'destination_url' => 'https://api.forbidden.com/endpoint',
@@ -79,7 +84,7 @@ class CredentialsTest extends TestCase
         $this->assertDatabaseMissing('pages', ['slug' => 'fail-page']);
 
         // 2. Try creating page with VALID domain
-        $response = $this->actingAs($this->admin)->post(route('admin.pages.store'), [
+        $response = $this->actingAs($this->admin)->post(route('panel.forms.store'), [
             'slug' => 'success-page',
             'type' => 'form',
             'destination_url' => 'https://api.allowed.com/endpoint',
@@ -87,7 +92,7 @@ class CredentialsTest extends TestCase
             'credential_id' => $credential->id
         ]);
 
-        $response->assertRedirect(route('admin.pages.index'));
+        $response->assertRedirect(route('panel.forms.index'));
         $this->assertDatabaseHas('pages', ['slug' => 'success-page']);
     }
 }

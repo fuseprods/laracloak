@@ -6,17 +6,11 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Exception;
 use App\Models\Credential;
+use GuzzleHttp\Handler\CurlHandler;
 
 class UpstreamService
 {
-    protected string $apiKey;
-    protected string $authHeader;
-
-    public function __construct()
-    {
-        $this->apiKey = config('services.upstream.api_key', '');
-        $this->authHeader = config('services.upstream.auth_header', 'X-UPSTREAM-KEY');
-    }
+    public function __construct(private UpstreamDestination $destination) {}
 
     /**
      * Execute a request to the upstream service.
@@ -30,28 +24,24 @@ class UpstreamService
      */
     public function call(string $url, string $method = 'POST', array $data = [], ?Credential $credential = null): \Illuminate\Http\Client\Response
     {
-        // 1. Validate URL Scheme
-        if (!filter_var($url, FILTER_VALIDATE_URL) || !in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'])) {
-            Log::warning('Security: Invalid upstream URL', ['url' => $url]);
-            throw new Exception("Invalid destination configuration");
-        }
-
-        // 2. Validate Credential Allowed Domains
-        if ($credential && !$credential->isDomainAllowed($url)) {
-            Log::alert('Security: Domain not allowed by credential policy', [
-                'url' => $url,
-                'credential_id' => $credential->id,
-                'credential_name' => $credential->name
-            ]);
-            throw new Exception("Security: Destination URL not allowed by selected credential");
-        }
+        $target = $this->destination->connection($url, $credential);
 
         try {
             // 3. Prepare Request
             $request = Http::withHeaders([
                 'User-Agent' => 'Laravel-Secure-Proxy',
                 'Accept' => '*/*', // Accept anything
-            ])->timeout(30); // increased timeout for media
+            ])->setHandler(new CurlHandler)
+                ->withoutRedirecting()
+                ->withOptions([
+                    'verify' => true,
+                    'proxy' => '',
+                    'curl' => [
+                        CURLOPT_RESOLVE => $target['resolve'],
+                        CURLOPT_FRESH_CONNECT => true,
+                        CURLOPT_FORBID_REUSE => true,
+                    ],
+                ])->connectTimeout(5)->timeout(30);
 
             // 4. Apply Authentication
             if ($credential) {
@@ -60,6 +50,12 @@ class UpstreamService
                         $request->withBasicAuth($credential->auth_key, $credential->auth_value);
                         break;
                     case 'header':
+                        if (in_array(strtolower($credential->auth_key ?? ''), [
+                            '', 'host', 'connection', 'content-length', 'transfer-encoding', 'proxy-authorization',
+                        ], true)) {
+                            throw new Exception('Invalid upstream credential header');
+                        }
+
                         $request->withHeaders([$credential->auth_key => $credential->auth_value]);
                         break;
                     case 'jwt':
@@ -83,8 +79,6 @@ class UpstreamService
                         }
                         break;
                 }
-            } elseif (!empty($this->apiKey)) {
-                $request->withHeaders([$this->authHeader => $this->apiKey]);
             }
 
             // 4b. Detect and Attach Files
@@ -101,16 +95,15 @@ class UpstreamService
 
             // 5. Execute
             $response = match (strtoupper($method)) {
-                'GET' => $request->get($url, $data),
-                'POST' => $request->post($url, $data),
+                'GET' => $request->get($target['url'], $data),
+                'POST' => $request->post($target['url'], $data),
                 default => throw new Exception("Method not allowed"),
             };
 
             // 6. Handle Upstream Errors
-            if ($response->failed()) {
+            if (! $response->successful()) {
                 Log::error('Upstream Error', [
                     'status' => $response->status(),
-                    'destination' => $url,
                 ]);
 
                 throw new Exception("Upstream service unavailable");
@@ -120,8 +113,8 @@ class UpstreamService
             return $response;
 
         } catch (Exception $e) {
-            Log::error('Upstream Exception', ['message' => $e->getMessage(), 'url' => $url]);
-            throw new Exception($e->getMessage()); // Pass original message if possible
+            Log::warning('Upstream request failed', ['exception_class' => $e::class]);
+            throw new Exception('Upstream service unavailable');
         }
     }
 }

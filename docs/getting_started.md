@@ -6,9 +6,9 @@ Welcome to **Laracloak**, the platform for building secure interfaces over exter
 
 Ensure you have the following components installed on your server or local environment:
 
-- **PHP 8.2+** (with extensions: bcmath, curl, openssl, mbstring, xml, zip, sqlite3)
+- **PHP 8.4 or 8.5** (with extensions: bcmath, curl, openssl, mbstring, xml, zip, sqlite3)
 - **Composer** (PHP dependency manager)
-- **Node.js 18+ & NPM** (To compile static assets)
+- **Node.js 24 LTS and npm** (To compile static assets)
 - **Web Server**: Apache, Nginx, or Laragon (recommended on Windows)
 - **Database**: MySQL/MariaDB (Recommended for production), or SQLite
 
@@ -24,7 +24,7 @@ cd laracloak
 Use Composer for the backend and NPM for the frontend:
 ```bash
 composer install
-npm install
+npm ci
 npm run build
 ```
 
@@ -36,6 +36,8 @@ php artisan key:generate
 ```
 
 ### 4. Prepare the Database
+
+Set `INITIAL_ADMIN_EMAIL` and a unique `INITIAL_ADMIN_PASSWORD` of 16 to 72 bytes before first-run seeding. An existing administrator is preserved on subsequent runs.
 > [!TIP]
 > **Recommendation**: For production environments, we highly recommend using **MySQL 8.0+** or **MariaDB**. SQLite is excellent for testing or small local instances.
 
@@ -68,13 +70,7 @@ If you are using the built-in PHP server:
 php artisan serve
 ```
 
-After running the `--seed` command, a default admin user is created. You can customize these credentials in your `.env` file before seeding:
-
-- **Initial Email**: `INITIAL_ADMIN_EMAIL` (Default: `admin@laracloak.com`)
-- **Initial Password**: `INITIAL_ADMIN_PASSWORD` (Default: `password`)
-
-> [!IMPORTANT]
-> Change these values in your `.env` before running `php artisan migrate --seed` for a more secure initial setup.
+Sign in with the email and password configured for the first administrator.
 
 ![Placeholder: Login screen screenshot](./assets/login_screen.png)
 
@@ -111,18 +107,6 @@ return Application::configure(basePath: dirname(__DIR__))
     ->create();
 ```
 
-#### Option C: .htaccess Method (Not Recommended)
-> [!CAUTION]
-> **Security Risk**: This method is the most dangerous. If the server is not perfectly configured, sensitive files like `.env`, error logs, or the SQLite database could be exposed to the public. Only use it as a last resort and ensure you protect hidden files.
-
-Create an `.htaccess` file in the root of your project (outside `public/`) with the following content:
-
-```apache
-<IfModule mod_rewrite.c>
-   RewriteEngine On
-   RewriteRule ^(.*)$ public/$1 [L]
-</IfModule>
-```
 
 ---
 

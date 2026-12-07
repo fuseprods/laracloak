@@ -25,7 +25,9 @@ class PanelController extends Controller
             'dashboards' => Page::where('type', 'dashboard')->count(),
             'groups' => \App\Models\Group::count(),
             'categories' => \App\Models\Category::count(),
-            'recent_logs' => AuditLog::with('user')->latest()->take(10)->get()
+            'recent_logs' => auth()->user()->role === 'admin'
+                ? AuditLog::with('user')->latest()->take(10)->get()
+                : collect(),
         ];
 
         return view('panel.index', compact('stats'));

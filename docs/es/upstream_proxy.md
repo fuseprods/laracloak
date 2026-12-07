@@ -1,52 +1,33 @@
-# Configuración del Upstream Proxy
+# Proxy upstream
 
-Laracloak actúa como un intermediario seguro entre tus usuarios finales y tus servicios de infraestructura (como n8n, Make, o APIs privadas).
+Los usuarios pueden abrir y ejecutar las páginas publicadas para las que tienen permiso de vista. El navegador envía la solicitud a Laracloak, que comprueba el destino y realiza la petición upstream desde el servidor.
 
-## 🛡️ ¿Cómo funciona el Proxy?
+## Destinos y credenciales
 
-Cuando un usuario accede a una "Página" en Laracloak:
-1.  El sistema valida que el usuario tenga permiso de **Ver**.
-2.  La petición se envía al servidor de Laracloak, **no directamente al servicio upstream**.
-3.  Laracloak adjunta las **Credenciales** (API Keys, Bearer Tokens) configuradas para esa página.
-4.  La respuesta del servicio upstream es recibida por Laracloak, **sanitizada** (se eliminan cabeceras sensibles y trazas de error internas) y entregada al usuario.
+- Usa HTTPS para destinos públicos y solicitudes con credenciales. Selecciona POST para formularios y GET o POST para dashboards.
+- Los administradores crean las credenciales compartidas en **Panel → Credenciales**. Laracloak admite autenticación básica, cabeceras personalizadas y JWT. Define los hosts admitidos en cada credencial. En las compartidas, un comodín como `*.example.com` admite sus subdominios.
+- Para delegar una credencial, abre **Delegaciones de editores** y selecciona el editor, la URL exacta y el método HTTP. El permiso permite guardar la integración y probarla desde el panel. Revocarlo impide configuraciones y pruebas nuevas. Las páginas publicadas siguen usando su integración guardada conforme a la política del proxy.
 
-**Resultado**: El usuario nunca conoce la URL real del servicio, ni los tokens de acceso, ni la estructura interna de tu automatización.
+![Gestión de credenciales](../assets/credentials_management.png)
 
-## 🔑 Gestión de Credenciales
+### Credenciales personales
 
-Antes de crear páginas, debes configurar cómo Laracloak se autenticará ante tus servicios.
+Los editores pueden registrar sus propias credenciales en **Panel → Mis credenciales** y seleccionarlas en los formularios y dashboards que pueden editar. Indica nombres de host exactos o direcciones IP. Los usuarios con permiso de vista pueden ejecutar la integración de una página publicada.
 
-### Tipos de Autenticación Soportados:
--   **No Auth**: Sin autenticación.
--   **API Key**: Envía una clave en una cabecera personalizada (ej: `X-API-KEY`).
--   **Bearer Token**: Envía un token en la cabecera `Authorization`.
+El propietario puede cambiar el secreto o desactivar su credencial. La desactivación bloquea las nuevas ejecuciones en todas las páginas vinculadas. Para eliminarla, retírala antes de esas páginas.
 
-### Niveles de Seguridad:
-Las credenciales están protegidas por:
--   **Cifrado AES-256**: Los valores de los tokens se guardan cifrados en la base de datos.
--   **Restricción de Dominios**: Puedes limitar una credencial para que solo funcione con ciertos dominios (ej: `*.n8n.cloud`).
+## Servicios privados
 
-![Placeholder: Captura de pantalla de la gestión de Credenciales](../assets/credentials_management.png)
+El operador puede autorizar un origen privado y sus rangos de direcciones. Especifica el esquema, el nombre DNS y el puerto si difiere del estándar. Usa el CIDR privado del servicio. Por ejemplo:
 
-## 🎛️ Configuración de Destino (Destination URL)
+```dotenv
+UPSTREAM_PRIVATE_ORIGINS='{"https://worker.internal.example:8443":["10.20.30.0/24"]}'
+```
 
-Al crear una página (Formulario o Dashboard), definirás la **URL de Destino**.
+Todas las direcciones resueltas deben pertenecer a los rangos configurados. Se admiten IPv4 de RFC 1918 e IPv6 local única. El proxy bloquea las direcciones de loopback y link-local, utiliza la dirección validada y rechaza redirecciones. Para HTTP privado sin credenciales, autoriza ese origen HTTP exacto.
 
--   **Método**: GET o POST (normalmente POST para formularios de n8n).
--   **Seguridad**: Si eliges una credencial, Laracloak se asegurará de que el dominio de la URL coincida con los permitidos por esa credencial.
+## Respuestas y diagnóstico
 
-## 🧼 Sanitización y Filtrado Automático
+Laracloak filtra claves JSON como `headers`, `webhookUrl`, `executionMode`, `stack`, `debug` y `request`. Añade filtros separados por comas para campos propios de cada integración. Configura la automatización para que devuelva solo los datos que la audiencia de la página deba ver.
 
-Laracloak aplica dos niveles de filtrado a las respuestas JSON del upstream:
-
-1.  **Filtros Globales**: Por seguridad, siempre se eliminan las siguientes claves: `headers`, `webhookUrl`, `executionMode`, `stack`, `debug`, `request`.
-2.  **Filtros Personalizados**: En la configuración de cada página, puedes definir una lista de claves (separadas por comas) que quieres eliminar de la respuesta antes de que llegue al usuario final. Esto es útil para ocultar IDs internos, metadatos innecesarios o tokens secundarios.
-
-## 🔍 Zona de Pruebas (Debugger)
-
-Para facilitar la configuración, el editor de páginas incluye una **Zona de Pruebas**. Esta herramienta permite:
--   Realizar una solicitud real al servicio upstream con la configuración actual (URL, Método, Credenciales).
--   Ver la respuesta exacta que recibiría el frontend, aplicando tanto los filtros globales como los personalizados.
--   Visualizar el resultado en texto plano formateado (Pretty Print) para depurar la estructura antes de publicar la página.
-
-**Nota**: El debugger utiliza el servidor de Laracloak para realizar la petición, por lo que hereda todas las protecciones de seguridad del proxy.
+Los formularios muestran texto plano y formatos permitidos de imagen, audio y vídeo. El contenido activo se ofrece como descarga. El diagnóstico del panel muestra JSON filtrado o un error genérico y comparte la política de salida del proxy.

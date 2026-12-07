@@ -3,8 +3,12 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Models\Group;
+use App\Models\Category;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -15,24 +19,20 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // 1. Base Administrator
-        \App\Models\User::factory()->create([
-            'name' => 'Admin',
-            'email' => env('INITIAL_ADMIN_EMAIL', 'admin@laracloak.com'),
-            'password' => \Illuminate\Support\Facades\Hash::make(env('INITIAL_ADMIN_PASSWORD', 'password')),
-            'role' => 'admin',
-        ]);
+        DB::transaction(function () {
+            if (! User::where('role', 'admin')->exists()) {
+                $email = config('auth.initial_admin.email');
+                $password = config('auth.initial_admin.password');
+                if (! filter_var($email, FILTER_VALIDATE_EMAIL) || ! is_string($password)
+                    || strlen($password) < 16 || strlen($password) > 72) {
+                    throw new \RuntimeException('Set INITIAL_ADMIN_EMAIL and a unique INITIAL_ADMIN_PASSWORD of 16 to 72 bytes before seeding.');
+                }
 
-        // 2. Base Group
-        \App\Models\Group::create([
-            'name' => 'Analyst',
-            'description' => 'Group with general view permissions'
-        ]);
+                User::create(['name' => 'Admin', 'email' => $email, 'password' => Hash::make($password), 'role' => 'admin']);
+            }
 
-        // 3. Example Category
-        \App\Models\Category::create([
-            'name' => 'General',
-            'description' => 'General pages'
-        ]);
+            Group::firstOrCreate(['name' => 'Analyst'], ['description' => 'Group with general view permissions']);
+            Category::firstOrCreate(['name' => 'General'], ['description' => 'General pages']);
+        });
     }
 }

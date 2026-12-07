@@ -3,7 +3,6 @@
 namespace Tests\Feature\Security;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\WithFaker;
 use Tests\TestCase;
 
 use App\Models\Page;
@@ -14,14 +13,6 @@ use Illuminate\Support\Facades\Http;
 class ProxyTest extends TestCase
 {
     use RefreshDatabase;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        // Mock Upstream Service config
-        // Base URL logic removed, but API key still supported as fallback
-        config(['services.upstream.api_key' => 'secret-global-key']);
-    }
 
     public function test_unauthenticated_user_cannot_access_front()
     {
@@ -71,7 +62,7 @@ class ProxyTest extends TestCase
         ]);
 
         // Grant permission
-        $user->accessiblePages()->attach($page->id, ['can_view' => true]);
+        $user->permissions()->create(['object_type' => Page::class, 'object_id' => $page->id, 'can_view' => true]);
 
         $response = $this->actingAs($user)->get('/front/allowed');
         $response->assertStatus(200);
@@ -103,7 +94,7 @@ class ProxyTest extends TestCase
             'upstream_method' => 'POST',
             'is_published' => true
         ]);
-        $user->accessiblePages()->attach($page->id, ['can_view' => true]);
+        $user->permissions()->create(['object_type' => Page::class, 'object_id' => $page->id, 'can_view' => true]);
 
         // Mock Upstream Service Failure
         Http::fake([
@@ -115,7 +106,7 @@ class ProxyTest extends TestCase
         // Assert Generic Error
         $response->assertStatus(503);
         $response->assertJson([
-            'error' => 'Service Unavailable',
+            'error' => 'Service temporarily unavailable.',
             'code' => '503'
         ]);
 
@@ -136,7 +127,7 @@ class ProxyTest extends TestCase
             'upstream_method' => 'POST',
             'is_published' => true
         ]);
-        $user->accessiblePages()->attach($page->id, ['can_view' => true]);
+        $user->permissions()->create(['object_type' => Page::class, 'object_id' => $page->id, 'can_view' => true]);
 
         Http::fake([
             'hidden-upstream.com/webhook/success' => Http::response(['success' => true], 200)
@@ -151,13 +142,13 @@ class ProxyTest extends TestCase
         Http::assertSent(function ($request) {
             return $request->url() == 'https://hidden-upstream.com/webhook/success' &&
                 $request['foo'] == 'bar' &&
-                $request->hasHeader('X-UPSTREAM-KEY'); // Fallback global key check
+                ! $request->hasHeader('X-UPSTREAM-KEY');
         });
     }
 
     public function test_upstream_url_scheme_validation()
     {
-        $service = new UpstreamService();
+        $service = app(UpstreamService::class);
 
         $this->expectException(\Exception::class);
         $this->expectExceptionMessage('Invalid destination configuration');
@@ -168,7 +159,7 @@ class ProxyTest extends TestCase
 
     public function test_upstream_malformed_url_validation()
     {
-        $service = new UpstreamService();
+        $service = app(UpstreamService::class);
 
         $this->expectException(\Exception::class);
         $this->expectExceptionMessage('Invalid destination configuration');

@@ -34,6 +34,7 @@
         </div>
     </div>
 
+    @if (auth()->user()->role === 'admin')
     <!-- Recent Activity -->
     <div class="card">
         <h2 style="font-size: 1.25rem; margin-bottom: 1.5rem;">{{ __('Recent Audit Logs') }}</h2>
@@ -68,4 +69,5 @@
             </table>
         </div>
     </div>
+    @endif
 @endsection

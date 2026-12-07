@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}"
-    class="theme-{{ auth()->check() ? auth()->user()->theme : 'dark' }}">
+    class="theme-{{ auth()->user()?->theme ?? 'dark' }}">
 
 <head>
     <meta charset="utf-8">
@@ -21,7 +21,7 @@
     <!-- Core Design System -->
     <link href="{{ route('assets.panel.css') }}?v={{ time() }}" rel="stylesheet">
     <link id="theme-link"
-        href="{{ route('assets.theme.css', auth()->check() ? auth()->user()->theme : 'dark') }}?v={{ time() }}"
+        href="{{ route('assets.theme.css', ['theme' => auth()->user()?->theme ?? 'dark']) }}?v={{ time() }}"
         rel="stylesheet">
 
     @stack('styles')

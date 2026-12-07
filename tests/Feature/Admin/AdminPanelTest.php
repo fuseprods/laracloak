@@ -25,15 +25,15 @@ class AdminPanelTest extends TestCase
 
     public function test_non_admin_cannot_access_admin_panel()
     {
-        $response = $this->actingAs($this->user)->get('/admin');
+        $response = $this->actingAs($this->user)->get('/panel');
         $response->assertForbidden();
     }
 
     public function test_admin_can_access_dashboard()
     {
-        $response = $this->actingAs($this->admin)->get('/admin');
+        $response = $this->actingAs($this->admin)->get('/panel');
         $response->assertStatus(200);
-        $response->assertViewIs('admin.index');
+        $response->assertViewIs('panel.index');
     }
 
     public function test_admin_can_create_user()
@@ -46,9 +46,9 @@ class AdminPanelTest extends TestCase
             'role' => 'user',
         ];
 
-        $response = $this->actingAs($this->admin)->post('/admin/users', $userData);
+        $response = $this->actingAs($this->admin)->post('/panel/users', $userData);
 
-        $response->assertRedirect(route('admin.users'));
+        $response->assertRedirect(route('panel.users'));
         $this->assertDatabaseHas('users', ['email' => 'new@example.com']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'user_created']);
     }
@@ -57,13 +57,13 @@ class AdminPanelTest extends TestCase
     {
         $targetUser = User::factory()->create(['role' => 'user']);
 
-        $response = $this->actingAs($this->admin)->put("/admin/users/{$targetUser->id}", [
+        $response = $this->actingAs($this->admin)->put("/panel/users/{$targetUser->id}", [
             'name' => $targetUser->name,
             'email' => $targetUser->email,
             'role' => 'editor',
         ]);
 
-        $response->assertRedirect(route('admin.users'));
+        $response->assertRedirect(route('panel.users'));
         $this->assertEquals('editor', $targetUser->fresh()->role);
         $this->assertDatabaseHas('audit_logs', ['action' => 'user_updated']);
     }
@@ -74,16 +74,15 @@ class AdminPanelTest extends TestCase
         $page = Page::create(['slug' => 'test-page', 'destination_url' => 'https://example.com/webhook']);
 
         $permissions = [
-            'permissions' => [
-                $page->id => ['can_view' => '1', 'can_edit' => '1']
-            ]
+            'view_pages' => [$page->id],
+            'edit_pages' => [$page->id],
         ];
 
-        $response = $this->actingAs($this->admin)->post("/admin/users/{$targetUser->id}/permissions", $permissions);
+        $response = $this->actingAs($this->admin)->post("/panel/users/{$targetUser->id}/permissions", $permissions);
 
         $response->assertRedirect();
 
-        $this->assertTrue($targetUser->accessiblePages()->where('page_id', $page->id)->wherePivot('can_view', true)->exists());
+        $this->assertTrue($targetUser->hasAccessToPage($page));
         $this->assertDatabaseHas('audit_logs', ['action' => 'permissions_updated']);
     }
 }

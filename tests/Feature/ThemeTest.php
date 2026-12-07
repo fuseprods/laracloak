@@ -8,6 +8,8 @@ use Tests\TestCase;
 
 class ThemeTest extends TestCase
 {
+    use \Illuminate\Foundation\Testing\RefreshDatabase;
+
     /**
      * A basic feature test example.
      */
