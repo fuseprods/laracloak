@@ -2,6 +2,8 @@
 
 La referencia visual aprobada es `mockups/interfaz/`, con sus pantallas en `views.js`, estilos en `ui.css` y comportamiento en `app.js`. Las correcciones deben compararse con esa composición, incluyendo el portal de usuario, las vistas de administración y el editor.
 
+La guía de [pruebas y CI/CD](./testing.md) explica la suite de navegador mantenida, los perfiles MySQL/MariaDB y la revisión de referencias visuales. Los resultados históricos siguientes describen las comprobaciones realizadas en sus fechas respectivas.
+
 ## Acuerdos de diseño
 
 La revisión del 8 de diciembre de 2026 recoge las decisiones del trabajo de mockups y su integración.

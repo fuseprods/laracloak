@@ -28,7 +28,12 @@ document.querySelectorAll('[data-application-search]').forEach(input => {
 });
 
 document.querySelectorAll('[data-open-dialog]').forEach(button => {
-    button.addEventListener('click', () => document.getElementById(button.dataset.openDialog)?.showModal());
+    button.addEventListener('click', () => {
+        const dialog = document.getElementById(button.dataset.openDialog);
+        if (!dialog) return;
+        dialog.addEventListener('close', () => button.focus({ preventScroll: true }), { once: true });
+        dialog.showModal();
+    });
 });
 
 function setNavigation(open) {
@@ -62,6 +67,7 @@ if (search && searchOpen) {
     }
 
     searchOpen.addEventListener('click', openSearch);
+    search.addEventListener('close', () => searchOpen.focus({ preventScroll: true }));
     input.addEventListener('input', () => {
         const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase().trim();
         const query = normalize(input.value);

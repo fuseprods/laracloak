@@ -71,3 +71,8 @@ CLAUDE.local.md
 # Local analysis reports
 /issues
 
+# Browser test artifacts can contain session cookies and request traces.
+/playwright-report/
+/test-results/
+__pycache__/
+

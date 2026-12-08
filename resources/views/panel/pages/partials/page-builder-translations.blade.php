@@ -97,6 +97,7 @@
         "Preview" => __("Preview"),
         "Chart data" => __("Chart data"),
         "No data available" => __("No data available"),
+        "Chart unavailable" => __("Chart unavailable"),
         "No fields detected yet" => __("No fields detected yet"),
         "No mappable keys found in input" => __("No mappable keys found in input"),
         "No JSON payload available" => __("No JSON payload available"),

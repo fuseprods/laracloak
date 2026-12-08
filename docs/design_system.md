@@ -2,6 +2,8 @@
 
 The approved visual reference is `mockups/interfaz/`. Its screens, styles and interactions live in `views.js`, `ui.css` and `app.js`. Compare each production screen against this composition, including the user portal, administration screens and editor.
 
+See [Testing and CI/CD](./testing.md) for the maintained browser suite, isolated MySQL/MariaDB profiles and screenshot baseline review. Historical reviews below describe the checks performed on their recorded dates.
+
 ## Agreed design
 
 The December 8, 2026 review records the decisions made while building and integrating the mockups.

@@ -141,7 +141,8 @@ export class WidgetRenderer {
         const rows = Array.isArray(data) ? data : [];
         const body = this.container.querySelector('.widget-body');
         if (rows.length === 0) {
-            body.replaceChildren(textElement('div', 'No data available', 'text-center text-muted p-4'));
+            const label = this.container.closest('[data-empty-label]')?.dataset.emptyLabel || 'No data available';
+            body.replaceChildren(textElement('div', label, 'text-center text-muted p-4'));
             return;
         }
 

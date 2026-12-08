@@ -31,6 +31,9 @@ class LoginProtectionTest extends TestCase
 
     public function test_first_administrator_requires_configuration(): void
     {
+        // Establish the precondition inside RefreshDatabase's transaction, including
+        // when explicitly verifying an existing development database.
+        User::where('role', 'admin')->update(['role' => 'user']);
         config(['auth.initial_admin.email' => null, 'auth.initial_admin.password' => null]);
 
         $this->expectException(\RuntimeException::class);
@@ -40,6 +43,7 @@ class LoginProtectionTest extends TestCase
 
     public function test_seeding_is_repeatable(): void
     {
+        User::where('role', 'admin')->update(['role' => 'user']);
         config(['auth.initial_admin.email' => 'admin@example.test', 'auth.initial_admin.password' => 'unique-fixture-password']);
         $this->seed(DatabaseSeeder::class);
 
