@@ -22,7 +22,7 @@
         "@playwright/test": "1.65.1",
         "@tailwindcss/vite": "4.3.5",
         "axios": "1.22.0",
-        "concurrently": "9.2.5",
+        "concurrently": "10.0.7",
         "esbuild": "0.28.2",
         "laravel-vite-plugin": "3.2.1",
         "tailwindcss": "4.3.5",
