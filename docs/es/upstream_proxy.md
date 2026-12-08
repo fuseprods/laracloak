@@ -8,6 +8,9 @@ Los usuarios pueden abrir y ejecutar las páginas publicadas para las que tienen
 - Los administradores crean las credenciales compartidas en **Panel → Credenciales**. Laracloak admite autenticación básica, cabeceras personalizadas y JWT. Define los hosts admitidos en cada credencial: una lista vacía no permite ningún destino. En las compartidas, un comodín como `*.example.com` admite sus subdominios, pero no el dominio raíz `example.com`.
 - Para delegar una credencial compartida, abre **Delegaciones de editores** y selecciona el editor, la URL exacta y el método HTTP. Cada delegación está vinculada al editor, la credencial, la URL canónica y el método; no revela el secreto ni concede permiso de edición de la página. Permite seleccionar la integración y probarla desde el panel. Revocarla impide nuevos usos de esa delegación; una integración guardada sin cambios permanece en la página y las páginas publicadas pueden seguir ejecutándola según la política del proxy.
 
+
+![Crear una credencial](../assets/screenshots/credentials-es.png)
+
 ### Credenciales personales
 
 Los editores pueden registrar sus propias credenciales en **Panel → Mis credenciales** y seleccionarlas en los formularios y dashboards que pueden editar. Indica nombres de host exactos o direcciones IP. Los usuarios con permiso de vista pueden ejecutar la integración de una página publicada.

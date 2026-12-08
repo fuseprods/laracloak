@@ -8,6 +8,9 @@ Enter the destination URL and method, select an optional credential under **Conn
 
 Response key filters specify comma-separated keys to remove recursively from JSON responses. They are not a list of keys to keep. Avoid real sensitive data in examples and screenshots.
 
+
+![Dashboard editor and grid](./assets/screenshots/dashboard-editor-en.png)
+
 ## Dashboard layout
 
 1. Add a row and choose its structure (one to six columns, including asymmetric layouts).
