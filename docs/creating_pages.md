@@ -1,39 +1,15 @@
-# Creating Pages: The Laracloak Model
+# Creating pages
 
-Laracloak separates interfaces into two fundamental types based on data flow. Both share the **Slugs** system (public URLs `/front/{slug}`) and the granular **Permissions** system.
+Laracloak provides [forms](./forms.md) for submitting data to an upstream and [dashboards](./dashboards.md) for displaying upstream data. Both use the same page model, slug and permission system.
 
-## 📁 Page Types
+## Create and publish
 
-### 1. [📝 Dynamic Forms](forms.md)
-Designed for **data output** (User -> Upstream).
-*   **Ideal for**: n8n webhooks, registrations, service requests, lead collection.
-*   **Key properties**: Success messages and automatic redirects.
-*   **Usual method**: `POST`.
+1. Sign in as an administrator or editor and open **Forms** or **Dashboards** in the panel. Choose **Create**.
+2. Enter the destination URL and method: forms use POST; dashboards support GET or POST. Select a credential if needed. An editor can use their own personal credential, or a shared credential delegated to them for that destination and method. See [Upstream Proxy](./upstream_proxy.md).
+3. Run a connection test using a safe endpoint; it sends a real request. Configure fields or widgets with the [visual editor](./page_editor.md) or Advanced JSON.
+4. Set the slug and choose whether to publish. Administrators can assign categories and, after creating the page, configure individual or group permissions on its edit screen. Editors who create a page receive view and edit permissions for it.
+5. Save and test the published page as an authorized user at `/front/{slug}`.
 
-### 2. [📊 Dashboards](dashboards.md)
-Designed for **data input** (Upstream -> User).
-*   **Ideal for**: Server monitoring, sales KPIs, user lists, process statuses.
-*   **Key properties**: Automatic refresh rate (Auto-refresh).
-*   **Usual method**: `GET`.
+The frontend requires authentication, publication and view permission. An unpublished page returns 404 even to administrators and editors; authorized editors can still manage it in the panel. Permission may come from the page itself or its categories; editing implies viewing. Consult [User Roles & Permissions](./user_roles.md) for details.
 
-![Placeholder: Page creation form screenshot](./assets/page_creation_form.png)
-
-## 🛠️ Shared Concepts
-
-### Slugs and Public URLs
-When you create any page, you define a **Slug**. This slug determines the final URL:
-`https://your-domain.com/front/my-custom-slug`
-
-### Security and Visibility
-1.  **Published Status**: If a page is not published, it will be invisible to normal users (404), but Editors and Administrators can still see it for testing.
-2.  **Access Control (ACL)**: Laracloak applies a "Default Deny" model. You must explicitly assign which Groups or individual Users have "View" or "Edit" permissions for each page.
-
-### Configuration JSON
-Regardless of the type, each page's appearance is defined by a JSON object in the editor. Refer to the specific guides for supported schemas:
--   [JSON for Forms](forms.md#basic-schema)
--   [JSON for Dashboards](dashboards.md#basic-schema)
-
----
-
-## 🔍 Debugging (Testing Zone)
-Laracloak includes a built-in **Debugger** in the editor. Before saving or publishing, you can run a "Test Request" to see exactly what data the upstream is returning and how security filters are being applied.
+Connection tests can reveal a response schema for the editor. Configured response filters remove matching keys recursively; never assume a test response contains no sensitive information. A page using a personal credential can be executed by users authorized to view that page, while the credential itself remains owned by its creator.

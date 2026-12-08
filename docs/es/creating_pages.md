@@ -1,39 +1,15 @@
-# Creación de Páginas: El Modelo Laracloak
+# Creación de páginas
 
-Laracloak separa las interfaces en dos tipos fundamentales basándose en el flujo de los datos. Ambas comparten el sistema de **Slugs** (URLs públicas `/front/{slug}`) y el sistema de **Permisos** granulares.
+Laracloak ofrece [formularios](./forms.md) para enviar datos a un servicio y [dashboards](./dashboards.md) para mostrar los datos que devuelve. Ambos comparten modelo de página, slug y sistema de permisos.
 
-## 📁 Tipos de Páginas
+## Crear y publicar
 
-### 1. [📝 Formularios (Forms)](forms.md)
-Diseñados para la **salida de datos** (User -> Upstream).
-*   **Ideal para**: Webhooks de n8n, registros, peticiones de servicio, recolección de leads.
-*   **Propiedades clave**: Mensajes de éxito y redirecciones automáticas.
-*   **Método habitual**: `POST`.
+1. Inicia sesión como administrador o editor y abre **Formularios** o **Dashboards** en el panel. Elige **Crear**.
+2. Introduce la URL de destino y el método: los formularios usan POST; los dashboards admiten GET o POST. Selecciona una credencial si es necesaria. Un editor puede usar su propia credencial personal o una credencial compartida delegada para ese destino y método. Consulta [Proxy Upstream](./upstream_proxy.md).
+3. Ejecuta una prueba de conexión con un endpoint seguro: la petición es real. Configura campos o widgets con el [editor visual](./page_editor.md) o el JSON avanzado.
+4. Define el slug y decide si publicar. Los administradores pueden asignar categorías y, después de crear la página, configurar permisos individuales o de grupo en su pantalla de edición. Un editor que crea una página recibe permisos de visualización y edición sobre ella.
+5. Guarda y comprueba la página publicada como usuario autorizado en `/front/{slug}`.
 
-### 2. [📊 Dashboards (Paneles)](dashboards.md)
-Diseñados para la **entrada de datos** (Upstream -> User).
-*   **Ideal para**: Monitorización de servidores, KPIs de ventas, listados de usuarios, estados de procesos.
-*   **Propiedades clave**: Tasa de refresco automática (Auto-refresh).
-*   **Método habitual**: `GET`.
+El frontend requiere autenticación, publicación y permiso de visualización. Una página sin publicar devuelve 404 incluso a administradores y editores; los editores autorizados pueden seguir gestionándola en el panel. El permiso puede proceder de la página o de sus categorías; editar implica visualizar. Consulta [Roles y permisos](./user_roles.md) para más detalles.
 
-![Placeholder: Captura de pantalla del formulario de creación de página](../assets/page_creation_form.png)
-
-## 🛠️ Conceptos Compartidos
-
-### Slugs y URLs Públicas
-Cuando creas cualquier página, defines un **Slug**. Este slug determina la URL definitiva:
-`https://tu-dominio.com/front/mi-slug-personalizado`
-
-### Seguridad y Visibilidad
-1.  **Estado Publicado**: Si una página no está publicada, será invisible para los usuarios normales (404), pero los Editores y Administradores podrán seguir viéndola para realizar pruebas.
-2.  **Control de Acceso (ACL)**: Laracloak aplica un modelo "Default Deny". Debes asignar explícitamente qué Grupos o Usuarios individuales tienen permiso de "Ver" o "Editar" cada página.
-
-### JSON de Configuración
-Independientemente del tipo, la apariencia de cada página se define mediante un objeto JSON en el editor. Consulta las guías específicas para ver los esquemas soportados:
--   [JSON para Formularios](forms.md#esquema-básico)
--   [JSON para Dashboards](dashboards.md#esquema-básico)
-
----
-
-## 🔍 Depuración (Zona de Pruebas)
-Laracloak incluye un **Debugger** integrado en el editor. Antes de guardar o publicar, puedes ejecutar una "Petición de Prueba" para ver exactamente qué datos está devolviendo el upstream y cómo se están aplicando los filtros de seguridad.
+Las pruebas de conexión pueden mostrar el esquema de respuesta en el editor. Los filtros configurados eliminan recursivamente las claves coincidentes; no presupongas que una respuesta de prueba carece de información sensible. Los usuarios autorizados a ver una página pueden ejecutarla si utiliza una credencial personal, que sigue perteneciendo a su creador.

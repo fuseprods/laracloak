@@ -5,16 +5,14 @@ Los usuarios pueden abrir y ejecutar las páginas publicadas para las que tienen
 ## Destinos y credenciales
 
 - Usa HTTPS para destinos públicos y solicitudes con credenciales. Selecciona POST para formularios y GET o POST para dashboards.
-- Los administradores crean las credenciales compartidas en **Panel → Credenciales**. Laracloak admite autenticación básica, cabeceras personalizadas y JWT. Define los hosts admitidos en cada credencial. En las compartidas, un comodín como `*.example.com` admite sus subdominios.
-- Para delegar una credencial, abre **Delegaciones de editores** y selecciona el editor, la URL exacta y el método HTTP. El permiso permite guardar la integración y probarla desde el panel. Revocarlo impide configuraciones y pruebas nuevas. Las páginas publicadas siguen usando su integración guardada conforme a la política del proxy.
-
-![Gestión de credenciales](../assets/credentials_management.png)
+- Los administradores crean las credenciales compartidas en **Panel → Credenciales**. Laracloak admite autenticación básica, cabeceras personalizadas y JWT. Define los hosts admitidos en cada credencial: una lista vacía no permite ningún destino. En las compartidas, un comodín como `*.example.com` admite sus subdominios, pero no el dominio raíz `example.com`.
+- Para delegar una credencial compartida, abre **Delegaciones de editores** y selecciona el editor, la URL exacta y el método HTTP. Cada delegación está vinculada al editor, la credencial, la URL canónica y el método; no revela el secreto ni concede permiso de edición de la página. Permite seleccionar la integración y probarla desde el panel. Revocarla impide nuevos usos de esa delegación; una integración guardada sin cambios permanece en la página y las páginas publicadas pueden seguir ejecutándola según la política del proxy.
 
 ### Credenciales personales
 
 Los editores pueden registrar sus propias credenciales en **Panel → Mis credenciales** y seleccionarlas en los formularios y dashboards que pueden editar. Indica nombres de host exactos o direcciones IP. Los usuarios con permiso de vista pueden ejecutar la integración de una página publicada.
 
-El propietario puede cambiar el secreto o desactivar su credencial. La desactivación bloquea las nuevas ejecuciones en todas las páginas vinculadas. Para eliminarla, retírala antes de esas páginas.
+Solo el propietario puede gestionar su credencial personal o seleccionarla para otra integración. Otro editor autorizado puede mantener sin cambios una integración ya guardada en la página. El propietario puede cambiar el secreto o desactivar su credencial. La desactivación bloquea las nuevas ejecuciones en todas las páginas vinculadas. Una credencial personal también deja de estar disponible si su propietario deja de tener el rol de editor o administrador. Para eliminarla, retírala antes de esas páginas. Los campos de credenciales se cifran en reposo; no compartas secretos en documentación ni logs.
 
 ## Servicios privados
 

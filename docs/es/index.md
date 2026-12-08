@@ -28,14 +28,14 @@ features:
 ## Echa un vistazo al interior
 
 ### 📊 Dashboards en Tiempo Real
-Visualiza datos desde tus servicios upstream (n8n, Make) con tasas de refresco automáticas y sin almacenamiento en base de datos.
+Visualiza datos desde tus servicios upstream (n8n, Make) con tasas de refresco automáticas y con actualizaci?n configurable.
 
-![Captura de pantalla Dashboard Laracloak](../assets/dashboards.png)
+![Captura de pantalla Dashboard Laracloak](../assets/dashboard-current-es.png)
 
 ### 📝 Formularios Interactivos
-Crea formularios de entrada seguros que sanean y reenvían datos a tus webhooks de automatización.
+Crea formularios de entrada seguros que validan y envían datos a tus webhooks de automatización.
 
-![Captura de pantalla Editor de Formularios Laracloak](../assets/forms.png)
+![Captura de pantalla formulario publicado de Laracloak](../assets/form-current-es.png)
 
 ---
 

@@ -1,122 +1,54 @@
-# Quick Start Guide
+# Quick start
 
-Welcome to **Laracloak**, the platform for building secure interfaces over external automation services.
+Laracloak provides authenticated forms and dashboards connected to external automation services. The following steps describe a new installation using MySQL or MariaDB.
 
-## 📋 Prerequisites
+## Prerequisites
 
-Ensure you have the following components installed on your server or local environment:
+- PHP 8.4 or 8.5 with the extensions required by the locked Composer dependencies, including `curl` and `pdo_mysql`. Run `composer check-platform-reqs` after installation to check the actual platform.
+- Composer, Node.js 24 and npm. The pinned Node version is in `.node-version`.
+- An empty MySQL or MariaDB database and a database user with permissions on that database.
+- A web server configured to serve the project's `public/` directory. Laragon is an option on Windows.
 
-- **PHP 8.4 or 8.5** (with extensions: bcmath, curl, openssl, mbstring, xml, zip, sqlite3)
-- **Composer** (PHP dependency manager)
-- **Node.js 24 LTS and npm** (To compile static assets)
-- **Web Server**: Apache, Nginx, or Laragon (recommended on Windows)
-- **Database**: MySQL/MariaDB (Recommended for production), or SQLite
+## Install from the command line
 
-## 🚀 Step-by-Step Installation
+1. Clone the repository and install dependencies from the lockfiles:
 
-### 1. Clone the repository
-```bash
-git clone https://github.com/fuseprods/laracloak.git laracloak
-cd laracloak
-```
-
-### 2. Install dependencies
-Use Composer for the backend and NPM for the frontend:
-```bash
-composer install
-npm ci
-npm run build
-```
-
-### 3. Configure the environment
-Copy the example file and generate the encryption key:
-```bash
-cp .env.example .env
-php artisan key:generate
-```
-
-### 4. Prepare the Database
-
-Set `INITIAL_ADMIN_EMAIL` and a unique `INITIAL_ADMIN_PASSWORD` of 16 to 72 bytes before first-run seeding. An existing administrator is preserved on subsequent runs.
-> [!TIP]
-> **Recommendation**: For production environments, we highly recommend using **MySQL 8.0+** or **MariaDB**. SQLite is excellent for testing or small local instances.
-
-#### Option A: MySQL / MariaDB (Recommended)
-1. Create a blank database (e.g., `laracloak`).
-2. Update your `.env` file with your credentials:
-   ```env
-   DB_CONNECTION=mysql
-   DB_HOST=127.0.0.1
-   DB_PORT=3306
-   DB_DATABASE=laracloak
-   DB_USERNAME=your_username
-   DB_PASSWORD=your_password
+   ```sh
+   git clone https://github.com/fuseprods/laracloak.git laracloak
+   cd laracloak
+   composer install
+   npm ci
+   npm run build
    ```
-3. Run migrations and initial data (seeders):
-   ```bash
+
+2. Copy `.env.example` to `.env` (`cp .env.example .env` on Unix-like systems; `Copy-Item .env.example .env` in PowerShell). Configure the database values shown in [Configuration](./configuration.md). Generate the encryption key for this new installation:
+
+   ```sh
+   php artisan key:generate
+   ```
+
+3. Before the first seed, set `INITIAL_ADMIN_EMAIL` and a unique `INITIAL_ADMIN_PASSWORD` of 16–72 bytes in `.env`. Run the migrations and seed the initial data:
+
+   ```sh
    php artisan migrate --seed
    ```
 
-#### Option B: SQLite
-1. Ensure your `.env` is set to SQLite: `DB_CONNECTION=sqlite`.
-2. Create the database file:
-   - **Windows**: `type nul > database/database.sqlite`
-   - **Linux/Mac**: `touch database/database.sqlite`
-3. Run migrations: `php artisan migrate --seed`
+   The seeder preserves an existing administrator; rerunning it does not reset that account's password. Protect `.env` and avoid sharing its contents.
 
-### 5. Start the application
-If you are using the built-in PHP server:
-```bash
-php artisan serve
-```
-
-Sign in with the email and password configured for the first administrator.
-
-![Placeholder: Login screen screenshot](./assets/login_screen.png)
+4. For local development, start `php artisan serve` and open the URL it reports. Sign in with the initial administrator email and password. For a live deployment, configure HTTPS and the production settings in [Configuration](./configuration.md).
 
 ## Optional web installer
 
-For a new installation, prepare an empty MySQL or MariaDB schema, install the locked dependencies and build the frontend. The web server must serve `public/` over HTTPS. On the server, generate 32 random bytes as 64 lowercase hexadecimal characters and save them in `storage/app/private/install.key`. Limit read access to the operator and PHP process.
+For a new installation, prepare an empty MySQL or MariaDB schema, install the locked dependencies and build the frontend. The web server must serve `public/` over HTTPS, and PHP must detect the request as HTTPS. There must be no existing `.env`, `storage/installed.lock` or cached configuration file.
 
-Open `/lc-install.php` and enter the token in the form within 30 minutes. Test the connection and then enter the initial administrator details. The installer uses the project's migrations and seeder. Once setup completes, the token expires and the installer closes. If a failure leaves tables behind, inspect the schema before retrying with an empty one.
+Generate 32 random bytes as 64 lowercase hexadecimal characters on the server and save them in `storage/app/private/install.key`. Restrict access to the operator and PHP process. Open `/lc-install.php` and enter the token within 30 minutes. Test the connection and provide the public HTTPS URL and first administrator details. The installer uses the project's migrations and seeder, creates the environment file and closes after success. If a failure leaves tables behind, inspect the schema before retrying with an empty one.
 
-## 🌐 Shared Hosting Installation
+## Shared hosting
 
-If you are installing Laracloak on a shared hosting (cPanel, Plesk, etc.), it is essential to correctly configure the **Document Root**.
+Point the domain or subdomain document root at the project's `public/` directory, for example `/home/user/laracloak/public`. If your host cannot configure this, consult its documentation about pointing a domain to that directory, including whether symbolic links are supported. Keep the rest of the project outside the publicly served directory.
 
-### 1. Configure Document Root
-Most shared hostings point to a folder named `public_html`, `www`, or `httpdocs`. Laravel requires the web server to point to the `/public` folder of the project for security.
+## Next steps
 
-**Recommended Option:**
-Change your domain or subdomain configuration in the control panel so that the **Document Root** is `public` (e.g., `/home/user/laracloak/public`).
-
-### 2. Methods if you cannot change the Root
-If your hosting does not allow changing the Document Root, you can use one of these methods (ordered from most to least recommended):
-
-#### Option A: Symbolic Link (Symlink)
-If you have SSH access, you can rename your `public_html` folder (after backing it up) and create a symbolic link pointing to Laracloak's `public` folder:
-
-```bash
-ln -s /home/user/laracloak/public /home/user/public_html
-```
-
-#### Option B: Rename `public` folder to `public_html`
-You can physically rename the `public` folder to `public_html` and tell Laravel to use this new path. To do this, edit the `bootstrap/app.php` file as follows:
-
-```php
-return Application::configure(basePath: dirname(__DIR__))
-    ->withRouting(...)
-    ->withMiddleware(...)
-    ->withExceptions(...)
-    // Add this line:
-    ->usePublicPath(realpath(base_path('../public_html'))) 
-    ->create();
-```
-
-
----
-
-## 🛠️ Next Steps
-1.  [Configure Credentials](upstream_proxy.md) for your upstream services (n8n, APIs).
-2.  [Create your first Page](creating_pages.md) (Form or Dashboard).
-3.  Organize your users by [Groups and Categories](user_roles.md).
+1. Configure [upstream connections and credentials](./upstream_proxy.md).
+2. [Create a page](./creating_pages.md) for a form or dashboard.
+3. Review [users, groups and permissions](./user_roles.md).

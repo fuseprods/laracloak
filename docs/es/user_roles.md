@@ -1,44 +1,25 @@
-# Roles, Grupos y Permisos
+# Roles y permisos de usuario
 
-Laracloak utiliza un modelo de permisos basado en el principio de menor privilegio: **Default Deny** (Por defecto, nadie tiene acceso a nada).
+Laracloak distingue el rol de usuario del acceso a cada página. Los administradores gestionan la aplicación, los editores crean y mantienen páginas y los usuarios utilizan las páginas que tienen disponibles. Los tres pueden actualizar su perfil y tema.
 
-## 👥 Tipos de Roles
+| Rol | Capacidades |
+| --- | --- |
+| Administrador | Gestiona usuarios, grupos, categorías, credenciales compartidas y delegaciones a editores; crea y edita páginas; consulta las entradas recientes de auditoría. Tiene acceso a todas las páginas, sujeto a su publicación al abrirlas en la parte pública. |
+| Editor | Accede al panel de trabajo, crea formularios y dashboards y edita las páginas para las que tiene permiso de edición. Puede crear y gestionar sus propias credenciales personales o usar una credencial compartida delegada específicamente. |
+| Usuario | Abre y ejecuta las páginas publicadas para las que tiene permiso de vista; gestiona su propio perfil. |
 
-Existen tres niveles de acceso global en el sistema:
+Los usuarios que no son administradores no tienen acceso a páginas hasta que reciben un permiso. El acceso al panel depende del rol, no de pertenecer a un grupo. Abrir la URL pública de un borrador devuelve un 404, también a los administradores.
 
-1.  **Administrador**:
-    -   Acceso total al Panel de Control.
-    -   Gestión de usuarios, credenciales, grupos y categorías.
-    -   Visualización de logs de auditoría.
-2.  **Staff (Editor)**:
-    -   Puede crear y editar "Páginas".
-    -   No puede gestionar usuarios ni credenciales sensibles.
-3.  **Usuario Final**:
-    -   Solo puede ver las páginas a las que se le ha dado acceso explícito.
-    -   Puede configurar su perfil y tema visual.
+## Permisos de páginas y categorías
 
----
+Un administrador puede conceder **Ver** y **Editar** sobre páginas o categorías, directamente a una persona o mediante grupos. Un permiso sobre una categoría se aplica a sus páginas. Los permisos directos y los de todos los grupos se combinan: basta con una concesión que coincida. Los formularios de permisos conceden Ver al seleccionar Editar.
 
-## 🛡️ Niveles de Permiso
+Ver permite abrir y usar un formulario o dashboard publicado. Para editar la configuración también se requiere el rol de administrador o editor y permiso de edición. Un usuario con rol ordinario `user` no obtiene acceso al editor del panel por recibir un permiso de edición. Una página puede pertenecer a varias categorías; basta con tener acceso por cualquiera de ellas.
 
-Los permisos se pueden asignar a **Usuarios** o **Grupos** sobre tres tipos de objetos:
+Por ejemplo, concede al grupo Soporte permiso de vista sobre la categoría Herramientas internas y añade una persona al grupo. Esa persona podrá abrir las páginas publicadas de la categoría sin permisos individuales en cada página. Revisa los accesos al mover páginas entre categorías o cambiar la pertenencia a grupos.
 
-### 1. Permiso sobre Página
-El nivel más granular. Permite acceso uno a uno.
--   **Ver**: El sujeto puede ver e interactuar con la página en el `/front`.
--   **Editar**: El sujeto puede modificar la configuración JSON de la página en el `/panel`.
+## Credenciales y auditoría
 
-### 2. Permiso sobre Categoría
-Si un usuario tiene permiso sobre una **Categoría**, heredará automáticamente ese permiso sobre todas las **Páginas** vinculadas a esa categoría. Es ideal para departamentos (ej: Categoría "Marketing").
+El permiso para ver una página es independiente del permiso para gestionar una credencial. Por ejemplo, un editor puede conectar su credencial personal a una página que puede editar y todas las personas con acceso a la página publicada pueden ejecutar la integración sin ver su secreto. Las credenciales compartidas se pueden delegar para un editor, destino y método. Consulta [Proxy upstream](./upstream_proxy.md) para conocer titularidad, revocación y restricciones de ejecución.
 
-### 3. Pertenencia a Grupo
-Los usuarios pueden pertenecer a múltiples grupos. Los permisos asignados a un grupo (sobre páginas o categorías) se suman a los permisos individuales del usuario.
-
-![Placeholder: Captura de pantalla de la matriz de permisos en el perfil de usuario](../assets/permission_matrix.png)
-
----
-
-## 📝 Ejemplo de Configuración
--   **Grupo "Soporte"**: Tiene permiso de **Ver** sobre la **Categoría "Herramientas Internas"**.
--   **Usuario "Juan"**: Pertenece al grupo "Soporte".
--   **Resultado**: Juan puede ver todas las páginas (dashboards/formularios) de herramientas internas sin necesidad de asignarle cada una individualmente.
+Los administradores pueden consultar en el panel las entradas recientes de auditoría de configuración. Concede solo el acceso necesario y revisa conjuntamente los permisos de grupos, categorías y páginas.

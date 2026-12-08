@@ -1,35 +1,25 @@
-# User Roles & Permissions 👥
+# User roles and permissions
 
-Laracloak follows a **"Default Deny"** security model. By default, a user has no access to any page or administrative function unless explicitly granted through their group memberships.
+Laracloak separates a user's role from access to individual pages. Administrators manage the application; editors create and maintain pages; users consume the pages made available to them. All three can update their profile and theme.
 
-## 🛡️ "Default Deny" Principle
+| Role | Capabilities |
+| --- | --- |
+| Administrator | Manage users, groups, categories, shared credentials and editor delegations; create and edit pages; see recent audit entries. Administrators have access to all pages, subject to publication when opening them in the frontend. |
+| Editor | Access the staff panel, create forms and dashboards, and edit pages for which they have edit permission. They can create and manage their own personal credentials, or use a shared credential specifically delegated to them. |
+| User | Open and run published pages for which they have view permission; manage their own profile. |
 
-This model ensures maximum security:
-1.  **Strict Isolation**: A newly created user sees an empty dashboard.
-2.  **Explicit Permissioning**: Admins must manually assign users to groups that have access to specific pages.
-3.  **Minimalist Approach**: Users only see what they need to do their job.
+Non-administrators have no page access until a permission is granted. Panel access is based on role, not group membership. Accessing a draft through its public-facing URL returns a 404, including for administrators.
 
-## 📂 Groups and Categories
+## Page and category permissions
 
-Permissions are managed collectively through **Groups**.
+An administrator can grant **View** and **Edit** on individual pages or categories, either directly to a user or through groups. A category permission applies to pages in that category. Permissions from direct grants and all group memberships are combined: a matching grant is sufficient. The permissions forms grant View when Edit is selected.
 
-### Groups
-A Group is a collection of users who share the same access level.
-*   **Administrative Access**: Grants access to the `/panel` to manage users, groups, and pages.
-*   **Page Access**: Defines which Forms or Dashboards the group can view or edit.
+View permits opening and using a published form or dashboard. Editing configuration additionally requires the administrator or editor role and edit access. A user with the ordinary `user` role does not gain access to the staff editor merely from an edit grant. A page may be placed in multiple categories; access through any granted category is sufficient.
 
-### Categories
-Categories are used to organize pages within the sidebar. Groups can be granted access to an entire category or to individual pages within it.
+For example, grant the Support group View on the Internal Tools category and add a user to that group. That user can open its published pages without separate grants on each page. Review access when moving a page to a category or changing group membership.
 
-## 🔐 Permission Types
+## Credentials and auditing
 
-When assigning a Page or Category to a Group, you can choose between:
+Page view permission is independent of permission to manage a credential. For example, an editor can connect their personal credential to a page they can edit, and everyone with view access to that published page can run the integration without seeing its secret. Shared credentials can be delegated for an editor, destination and method. See [Upstream proxy](./upstream_proxy.md) for ownership, revocation and runtime restrictions.
 
-*   **View**: The user can see the page and interact with its designated primary function (e.g., submit a form, view data).
-*   **Edit**: (Only for administrative users) Allows modifying the page configuration through the Visual Editor.
-
-## 🛠️ Best Practices
-
-1.  **The "Least Privilege" Rule**: Only grant the minimum permissions necessary for a user's role.
-2.  **Functional Groups**: Create groups based on function (e.g., "Sales Team", "HR Managers") rather than naming them after individuals.
-3.  **Audit Logs**: Use the system logs to monitor who accesses or modifies sensitive configurations.
+Administrators can review recent configuration audit entries on the panel. Assign only the access needed and review group, category and page grants together.

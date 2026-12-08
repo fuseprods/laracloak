@@ -2,7 +2,7 @@
 
 La referencia visual aprobada es `mockups/interfaz/`, con sus pantallas en `views.js`, estilos en `ui.css` y comportamiento en `app.js`. Las correcciones deben compararse con esa composición, incluyendo el portal de usuario, las vistas de administración y el editor.
 
-La guía de [pruebas y CI/CD](./testing.md) explica la suite de navegador mantenida, los perfiles MySQL/MariaDB y la revisión de referencias visuales. Los resultados históricos siguientes describen las comprobaciones realizadas en sus fechas respectivas.
+La guía de [pruebas y CI/CD](./testing.md) explica la suite de navegador mantenida, los perfiles MySQL/MariaDB y la revisión de referencias visuales.
 
 ## Acuerdos de diseño
 
@@ -72,28 +72,16 @@ Comprobar el centrado geométrico y los cuatro cierres de modal, incluyendo un c
 
 Las comprobaciones de compilación son `npm run build` y `npm run docs:build`. Las pruebas de renderizado y errores complementan la revisión en navegador.
 
-## Estado de la revisión del 8 de diciembre de 2026
-
-La matriz de navegador completó 584 combinaciones con vistas Blade y datos ficticios. Cubrió 22 pantallas de administración, 12 de editor y 2 de usuario, según sus funciones, en los temas claro, oscuro y cristal, y anchos de 1440, 1024, 768, 390 y 320 px. Incluyó recorridos adicionales con textos largos, datos vacíos, errores de validación y delegaciones. Se verificaron renderizado, ausencia de desbordamiento de página y errores JavaScript, carga de Tom Select y visibilidad de navegación por rol.
-
-Las rutas temporales recibieron los mismos nombres que las rutas de producción para activar sus recursos condicionales. La revisión detectó y corrigió un desbordamiento real de la selección múltiple en permisos a 320 px. Los selectores internos de Tom Select recuperaron su tamaño propio.
-
-La comparación de estilos calculados confirmó la tipografía y los espacios del portal. En el resumen coincidieron también las dimensiones de la cabecera de bienvenida, el titular, la cuadrícula de cuatro métricas y sus tarjetas. Se revisaron capturas del portal, resumen, directorios, perfil y editores en los tres temas.
-
-El resumen presenta formularios, dashboards, credenciales y usuarios para administradores. Para editores, muestra sus páginas editables, sus credenciales personales y sus borradores. La actividad administrativa usa una lista con detalles desplegables para conservar objetivo e IP. Los directorios mantienen sus columnas y acciones reales, con filtros, tablas, estados vacíos y recuentos dentro de una superficie compartida. Estas adaptaciones conectan la demostración con las funciones de la aplicación.
-
-Las comprobaciones de galería, búsqueda, previsualización y selector de distribución cubrieron el centrado y cierre exterior en escritorio y móvil. Galería, búsqueda y previsualización verificaron además Escape, clic interior y arrastre desde dentro hacia fuera. La prueba funcional del editor cubrió petición de prueba, arrastre de campos, asignación, previsualización, redimensionado y edición JSON. El formulario publicado completó su envío con una respuesta simulada y el dashboard renderizó gráficos y tablas de datos.
-
-Las capturas de formulario y dashboard de la portada se regeneraron desde las vistas reales con los estilos actualizados y datos ficticios. Las compilaciones de aplicación y documentación pasaron. La suite completa de 64 pruebas pasó sobre MySQL, con 291 aserciones. La verificación transaccional confirmó las mismas sumas de comprobación en las 18 tablas antes y después.
-
-La revisión se realizó en Chrome. Los datos y las opciones propias de producción sustituyen a los registros y controles ficticios de la demostración.
-
 ## Textos e idiomas
 
-La interfaz utiliza claves en inglés y catálogos JSON paralelos en `lang/en.json` y `lang/es.json`. Ambos contienen 527 claves tras la revisión lingüística. Mantener el mismo sentido, los parámetros como `:count` y `:name`, y las instrucciones de cada idioma. Los recuentos se resuelven con `trans_choice` para mostrar el singular y el plural. El editor JavaScript recibe sus traducciones desde `panel/pages/partials/page-builder-translations.blade.php`.
+La interfaz utiliza claves en inglés y catálogos JSON paralelos en `lang/en.json` y `lang/es.json`. Mantén ambos catálogos alineados. Mantener el mismo sentido, los parámetros como `:count` y `:name`, y las instrucciones de cada idioma. Los recuentos se resuelven con `trans_choice` para mostrar el singular y el plural. El editor JavaScript recibe sus traducciones desde `panel/pages/partials/page-builder-translations.blade.php`.
 
 El mensaje de éxito predeterminado del formulario se genera en el idioma seleccionado durante su creación y se guarda con su configuración. Los títulos, etiquetas y respuestas definidos por los usuarios o por el servicio son contenido de cada aplicación.
 
 La portada selecciona capturas españolas o inglesas según el idioma activo. Las variantes inglesas usan el sufijo `-en` en `public/img/` y muestran datos ficticios en inglés. Los avisos de publicación explican que un borrador permanece sin publicar y se gestiona desde el panel con permiso de edición.
 
-Los mensajes de validación de los campos utilizados y la paginación tienen traducciones españolas en `lang/es/validation.php` y `lang/es/pagination.php`. El inglés utiliza los mensajes del framework. Las pruebas cubren la respuesta de validación del acceso, la paginación, los recuentos y los valores predeterminados en ambos idiomas. La revisión de navegador completó 88 combinaciones bilingües en escritorio y móvil, además de comprobar las capturas de portada y los títulos de acceso.
+Los mensajes de validación de los campos utilizados y la paginación tienen traducciones españolas en `lang/es/validation.php` y `lang/es/pagination.php`. El inglés utiliza los mensajes del framework. Las pruebas cubren la respuesta de validación del acceso, la paginación, los recuentos y los valores predeterminados en ambos idiomas.
+
+## P?ginas de error
+
+La aplicaci?n muestra p?ginas de error con la composici?n de capa para los errores HTTP habituales. En producci?n con depuraci?n desactivada se usa tambi?n la p?gina personalizada para 500; fuera de producci?n o con depuraci?n activada, Laravel conserva su vista de error para facilitar el diagn?stico.

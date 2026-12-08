@@ -4,7 +4,7 @@ layout: home
 hero:
   name: "Laracloak"
   text: "Secure Proxy & Dynamic Interface"
-  tagline: Discover a simple and secure way to connect your tools without exposing infrastructure. Total protection for your n8n, Make, and external API endpoints.
+  tagline: Discover a simple and secure way to connect your tools without exposing infrastructure. Control access to pages connected to n8n, Make, and external APIs.
   actions:
     - theme: brand
       text: Quick Start
@@ -28,14 +28,14 @@ features:
 ## Take a look inside
 
 ### 📊 Real-time Dashboards
-Visualize data from your upstream services (n8n, Make) with automatic refresh rates and zero database storage.
+Visualize data from your upstream services (n8n, Make) with a configurable refresh rate.
 
-![Laracloak Dashboard Screenshot](assets/dashboards.png)
+![Laracloak Dashboard Screenshot](assets/dashboard-current-en.png)
 
 ### 📝 Interactive Forms
-Create secure input forms that sanitize and forward usage data to your automation webhooks.
+Create secure input forms that validate and forward submitted data to your automation webhooks.
 
-![Laracloak Form Editor Screenshot](assets/forms.png)
+![Example of a published Laracloak form](assets/form-current-en.png)
 
 ---
 
