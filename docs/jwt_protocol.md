@@ -1,70 +1,23 @@
-# Protocolo JWT en Laracloak
+# JWT protocol
 
-Este documento describe la especificación técnica de los JSON Web Tokens (JWT) generados por el sistema de credenciales de Laracloak para autenticarse contra servicios upstream.
+This describes the server-side JWT credential behavior in `UpstreamService`. Laracloak attaches the signing key or token to the upstream request on the server; it does not include them as page configuration in the frontend.
 
-## Librería y Algoritmos
+## Generated tokens
 
-- **Librería**: `firebase/php-jwt` v6.0+
-- **Algoritmo por defecto**: `HS256` (HMAC con SHA-256).
-- **Algoritmos soportados**: Todos los soportados por la librería para firma simétrica (HS384, HS512, etc.), siempre que `credential.auth_value` contenga la clave secreta.
+When a JWT credential has `settings.mode` set to `generation`, Laracloak signs a token with `firebase/php-jwt`, using the encrypted credential value as the signing key and `settings.alg` as the algorithm. If the algorithm is missing it defaults to `HS256`. The current credential form offers HMAC (`HS256`, `HS384`, `HS512`) and RSA (`RS256`, `RS384`, `RS512`); it does not offer EC algorithms. Consult the lockfile for the installed library version.
 
-## Estructura del Token
+The initial payload is:
 
-El token generado consta de tres partes: Header, Payload y Signature.
+| Claim | Default |
+| --- | --- |
+| `iss` | Configured application URL |
+| `iat` | Current Unix timestamp |
+| `exp` | Current Unix timestamp plus 60 seconds |
 
-### 1. Header
+If `settings.claims` is an array, its values are merged **after** these defaults, so matching claims override them. The form initializes a custom `iss` with the browser origin. No `nbf` claim is added by default. Configure claims expected by the receiving service and do not assume the default expiry survives a custom `exp`.
 
-```json
-{
-  "typ": "JWT",
-  "alg": "HS256"
-}
-```
-*El algoritmo (`alg`) es configurable mediante `settings.alg`.*
+The library creates the JWT header and signature; Laracloak sends the result as `Authorization: Bearer <token>`. For RSA, the signing value is the private key; the optional public key in settings is informational and is not used to sign the outbound token.
 
-### 2. Payload
+## Stored bearer tokens
 
-El payload incluye claims estándar y personalizados.
-
-#### Claims Estándar (Automáticos)
-
-| Claim | Descripción | Valor |
-|-------|-------------|-------|
-| `iss` | Issuer (Emisor) | `config('app.url')` (La URL base de Laracloak) |
-| `iat` | Issued At (Emitido) | Timestamp actual (fijado en el momento de la petición) |
-| `exp` | Expiration (Expira) | `iat` + 60 segundos |
-| `nbf` | Not Before | (No establecido por defecto) |
-
-#### Claims Personalizados
-
-Cualquier par clave-valor definido en `credential.settings.claims` se fusionará en el payload, sobrescribiendo los calculados automáticamente si coinciden las claves.
-
-**Ejemplo de Payload Final:**
-
-```json
-{
-  "iss": "https://laracloak.internal",
-  "iat": 1708000000,
-  "exp": 1708000060,
-  "role": "service-account",
-  "scope": "read:data"
-}
-```
-
-### 3. Signature
-
-La firma se genera utilizando el algoritmo especificado y la clave secreta almacenada en `credential.auth_value`.
-
-`HMACSHA256(base64UrlEncode(header) + "." + base64UrlEncode(payload), secret)`
-
-## Flujo de Autenticación
-
-1. **Petición**: Un usuario o sistema solicita un recurso a través de Laracloak que apunta a un upstream protegido.
-2. **Resolución**: Laracloak identifica la credencial asociada al upstream.
-3. **Generación**: Si la credencial es de tipo `jwt` y modo `generation`:
-    - Se desencripta `auth_value` para obtener el secreto.
-    - Se construye el payload.
-    - Se firma el token.
-4. **Inyección**: El token se añade a la cabecera HTTP de la petición al upstream:
-   `Authorization: Bearer <token_generado>`
-5. **Envío**: La petición firmada se envía al upstream.
+If a JWT credential does not have generation mode, the service sends its stored value unchanged as a bearer token. The current UI does not expose a distinct static-token selector. For both modes, the destination and credential rules described in [Upstream proxy](./upstream_proxy.md) apply.

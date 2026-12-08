@@ -1,122 +1,54 @@
-# Guía de Inicio Rápido
+# Guía de inicio rápido
 
-Bienvenido a **Laracloak**, la plataforma para construir interfaces seguras sobre servicios de automatización externos.
+Laracloak ofrece formularios y dashboards autenticados conectados a servicios de automatización externos. Estos pasos describen una instalación nueva con MySQL o MariaDB.
 
-## 📋 Requisitos Previos
+## Requisitos previos
 
-Asegúrate de tener instalados los siguientes componentes en tu servidor o entorno local:
+- PHP 8.4 u 8.5 con las extensiones requeridas por las dependencias de Composer bloqueadas, incluidas `curl` y `pdo_mysql`. Ejecuta `composer check-platform-reqs` después de instalarlas para comprobar la plataforma real.
+- Composer, Node.js 24 y npm. La versión fijada de Node está en `.node-version`.
+- Una base de datos MySQL o MariaDB vacía y un usuario con permisos sobre ella.
+- Un servidor web configurado para publicar el directorio `public/` del proyecto. Laragon es una opción en Windows.
 
-- **PHP 8.4 u 8.5** (con extensiones: bcmath, curl, openssl, mbstring, xml, zip, sqlite3)
-- **Composer** (Gestor de dependencias de PHP)
-- **Node.js 24 LTS y npm** (Para compilar activos estáticos)
-- **Servidor Web**: Apache, Nginx o Laragon (recomendado en Windows)
-- **Base de Datos**: MySQL/MariaDB (Recomendado para producción), o SQLite
+## Instalación desde la línea de comandos
 
-## 🚀 Instalación Paso a Paso
+1. Clona el repositorio e instala las dependencias desde los lockfiles:
 
-### 1. Clonar el repositorio
-```bash
-git clone https://github.com/fuseprods/laracloak.git laracloak
-cd laracloak
-```
-
-### 2. Instalar dependencias
-Usa Composer para el backend y NPM para el frontend:
-```bash
-composer install
-npm ci
-npm run build
-```
-
-### 3. Configurar el entorno
-Copia el archivo de ejemplo y genera la clave de cifrado:
-```bash
-cp .env.example .env
-php artisan key:generate
-```
-
-### 4. Preparar la Base de Datos
-
-Antes de la primera carga de datos, define `INITIAL_ADMIN_EMAIL` y una contraseña única de 16 a 72 bytes en `INITIAL_ADMIN_PASSWORD`. Las siguientes ejecuciones conservan el administrador existente.
-> [!TIP]
-> **Recomendación**: Para entornos de producción, recomendamos encarecidamente utilizar **MySQL 8.0+** o **MariaDB**. SQLite es excelente para pruebas o instancias locales pequeñas.
-
-#### Opción A: MySQL / MariaDB (Recomendado)
-1. Crea una base de datos vacía (ej: `laracloak`).
-2. Actualiza tu archivo `.env` con tus credenciales:
-   ```env
-   DB_CONNECTION=mysql
-   DB_HOST=127.0.0.1
-   DB_PORT=3306
-   DB_DATABASE=laracloak
-   DB_USERNAME=tu_usuario
-   DB_PASSWORD=tu_password
+   ```sh
+   git clone https://github.com/fuseprods/laracloak.git laracloak
+   cd laracloak
+   composer install
+   npm ci
+   npm run build
    ```
-3. Ejecuta las migraciones y datos iniciales (seeders):
-   ```bash
+
+2. Copia `.env.example` a `.env` (`cp .env.example .env` en sistemas tipo Unix; `Copy-Item .env.example .env` en PowerShell). Configura los valores de base de datos indicados en [Configuración](./configuration.md). Genera la clave de cifrado para esta instalación nueva:
+
+   ```sh
+   php artisan key:generate
+   ```
+
+3. Antes de la primera carga de datos, define `INITIAL_ADMIN_EMAIL` y una contraseña única de 16–72 bytes en `INITIAL_ADMIN_PASSWORD` dentro de `.env`. Ejecuta las migraciones y carga los datos iniciales:
+
+   ```sh
    php artisan migrate --seed
    ```
 
-#### Opción B: SQLite
-1. Asegúrate de que tu `.env` esté configurado para SQLite: `DB_CONNECTION=sqlite`.
-2. Crea el archivo de base de datos si no existe:
-   - **Windows**: `type nul > database/database.sqlite`
-   - **Linux/Mac**: `touch database/database.sqlite`
-3. Ejecuta las migraciones: `php artisan migrate --seed`
+   El seeder conserva cualquier administrador existente; volver a ejecutarlo no restablece su contraseña. Protege `.env` y evita compartir su contenido.
 
-### 5. Iniciar la aplicación
-Si estás usando el servidor integrado de PHP:
-```bash
-php artisan serve
-```
-
-Inicia sesión con el correo y la contraseña que configuraste para el primer administrador.
-
-![Placeholder: Captura de pantalla de la pantalla de Login](../assets/login_screen.png)
+4. Para desarrollo local, ejecuta `php artisan serve` y abre la URL indicada. Inicia sesión con el correo y la contraseña del administrador inicial. Para un despliegue real, configura HTTPS y los ajustes de producción descritos en [Configuración](./configuration.md).
 
 ## Instalador web opcional
 
-Para una instalación nueva, prepara un esquema vacío en MySQL o MariaDB, instala las dependencias desde los lockfiles y compila el frontend. El servidor debe publicar `public/` por HTTPS. Genera en el servidor 32 bytes aleatorios como 64 caracteres hexadecimales en minúscula y guárdalos en `storage/app/private/install.key`. Limita la lectura al operador y al proceso PHP.
+Para una instalación nueva, prepara un esquema vacío en MySQL o MariaDB, instala las dependencias desde los lockfiles y compila el frontend. El servidor debe publicar `public/` por HTTPS y PHP debe detectar la petición como HTTPS. No puede existir `.env`, `storage/installed.lock` ni el archivo de caché de configuración.
 
-Abre `/lc-install.php` e introduce el token en el formulario antes de que transcurran 30 minutos. Prueba la conexión e introduce los datos del primer administrador. El instalador usa las migraciones y el seeder del proyecto. Al terminar, el token queda invalidado y el asistente se cierra. Si un fallo deja tablas creadas, revisa el esquema antes de reintentar con uno vacío.
+Genera en el servidor 32 bytes aleatorios como 64 caracteres hexadecimales en minúscula y guárdalos en `storage/app/private/install.key`. Limita el acceso al operador y al proceso PHP. Abre `/lc-install.php` e introduce el token antes de 30 minutos. Prueba la conexión e introduce la URL pública HTTPS y los datos del primer administrador. El instalador usa las migraciones y el seeder del proyecto, crea el archivo de entorno y se cierra al terminar correctamente. Si un fallo deja tablas creadas, revisa el esquema antes de reintentar con uno vacío.
 
-## 🌐 Instalación en Hosting Compartido
+## Hosting compartido
 
-Si estás instalando Laracloak en un hosting compartido (cPanel, Plesk, etc.), es fundamental configurar correctamente el **Document Root**.
+Apunta el document root del dominio o subdominio al directorio `public/` del proyecto, por ejemplo `/home/usuario/laracloak/public`. Si tu proveedor no permite configurarlo, consulta su documentación para apuntar el dominio a ese directorio, incluido el soporte de enlaces simbólicos. Mantén el resto del proyecto fuera del directorio servido públicamente.
 
-### 1. Configurar el Document Root
-La mayoría de los hostings compartidos apuntan a una carpeta llamada `public_html`, `www` o `httpdocs`. Laravel requiere que el servidor web apunte a la carpeta `/public` del proyecto por seguridad.
+## Siguientes pasos
 
-**Opción Recomendada:**
-Cambia la configuración de tu dominio o subdominio en el panel de control para que el **Document Root** sea `public` (ej: `/home/usuario/laracloak/public`).
-
-### 2. Métodos si no puedes cambiar el Root
-Si tu hosting no permite cambiar el Document Root, puedes usar uno de estos métodos (ordenados de más a menos recomendado):
-
-#### Opción A: Enlace Simbólico (Symlink)
-Si tienes acceso SSH, puedes renombrar tu carpeta `public_html` (previo backup) y crear un enlace simbólico que apunte a la carpeta `public` de Laracloak:
-
-```bash
-ln -s /home/usuario/laracloak/public /home/usuario/public_html
-```
-
-#### Opción B: Renombrar carpeta `public` a `public_html`
-Puedes renombrar físicamente la carpeta `public` a `public_html` y decirle a Laravel que use esa nueva ruta. Para ello, edita el archivo `bootstrap/app.php` de la siguiente manera:
-
-```php
-return Application::configure(basePath: dirname(__DIR__))
-    ->withRouting(...)
-    ->withMiddleware(...)
-    ->withExceptions(...)
-    // Añade esta línea:
-    ->usePublicPath(realpath(base_path('../public_html'))) 
-    ->create();
-```
-
-
----
-
-## 🛠️ Siguientes Pasos
-1.  [Configura las Credenciales](upstream_proxy.md) para tus servicios upstream (n8n, APIs).
-2.  [Crea tu primera Página](creating_pages.md) (Formulario o Dashboard).
-3.  Organiza a tus usuarios por [Grupos y Categorías](user_roles.md).
+1. Configura las [conexiones y credenciales upstream](./upstream_proxy.md).
+2. [Crea una página](./creating_pages.md) para un formulario o dashboard.
+3. Revisa [usuarios, grupos y permisos](./user_roles.md).

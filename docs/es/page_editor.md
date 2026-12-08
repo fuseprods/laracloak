@@ -1,83 +1,36 @@
-# Editor de Páginas - Constructor Visual
+# Editor visual de páginas
 
-El editor de páginas proporciona una interfaz de arrastrar y soltar estilo "Visual Composer" para crear y editar páginas sin escribir JSON manualmente.
+Los formularios y dashboards tienen pantallas independientes de creación y edición en **Formularios** y **Dashboards** del panel. Ambos usan un constructor visual y ofrecen **Avanzado (JSON)** para editar directamente la misma configuración. Para volver al modo visual, la configuración debe ser un objeto JSON; `fields` en formularios o `widgets` en dashboards debe ser una lista de objetos con un `type`.
 
-## Descripción General
+## Prueba de conexión
 
-Al crear o editar una página en el panel (`/panel/pages/{id}/edit`), verás una interfaz de constructor visual en lugar de un área de texto JSON sin formato. Por defecto, utiliza el **Visual Builder**, pero puedes activar la vista **⚙️ Advanced (JSON)** si es necesario.
+Introduce la URL de destino y el método, selecciona una credencial opcional en **Configuración de conexión** y pulsa **Ejecutar prueba**. La prueba realiza una petición real al servicio, por lo que conviene usar un endpoint y datos de prueba seguros. Una respuesta JSON correcta rellena **Entrada disponible**; despliega **Esquema** o cambia a **JSON** para inspeccionarla. Cambiar destino, método, credencial o filtros borra los datos de prueba. La respuesta se conserva durante la sesión del editor; la configuración guardada contiene rutas y distribución, no el payload de prueba.
 
-## Componentes de la Interfaz
+Los filtros de claves son nombres separados por comas que se eliminan recursivamente de las respuestas JSON. No son una lista de claves que conservar. Evita datos sensibles reales en ejemplos y capturas.
 
-### 1. Gestión de Filas y Estructura
-- Haz clic en **"➕ Añadir Fila"** para añadir una nueva fila de contenido.
-- **Selector de Estructura Visual**: Haz clic en el botón **"📐 Estructura"** en cualquier fila para abrir el modal de selección.
-  - **Paso 1**: Elige el número de columnas (de 1 a 6).
-  - **Paso 2**: Elige un patrón de diseño visual (ej: simétrico 50/50, o asimétrico 25/50/25).
-- Las filas se pueden reordenar mediante los **asideros de arrastrar y soltar ☰** a la izquierda.
+## Distribución del dashboard
 
-### 2. Selección de Widgets y Campos
-Cada columna contiene un selector desplegable de widgets. Los widgets disponibles dependen del tipo de página.
+1. Añade una fila y selecciona su estructura (de una a seis columnas, incluidos diseños asimétricos).
+2. Arrastra un campo del esquema a una celda para sugerir un widget. También puedes seleccionar una celda y pulsar un campo, o seleccionar un tipo en **Propiedades**.
+3. Edita el tipo, la clave de datos, la etiqueta y los ajustes disponibles en **Propiedades**. Las sugerencias se basan en la muestra y pueden necesitar cambios.
+4. Arrastra un widget entre celdas o selecciona **Mover a otra celda** y después el destino. El movimiento de widgets de dashboard intercambia las celdas. Al reducir columnas, los widgets restantes pasan a otra fila.
+5. Abre **Vista previa** para comprobar la distribución con los datos actuales de prueba y guarda. La vista previa no publica la página.
 
-**Widgets de Dashboard:**
-- `kpi`: Tarjetas de estadísticas con indicadores de tendencia.
-- `chart`: Gráficos interactivos (Línea, Barras, Área, Donut, Tarta).
-- `table`: Tablas de datos dinámicas con columnas definidas.
-- `leaderboard`, `gauge`, `progress-card`, `alert-card`, etc.
-- `info`: Tarjetas de texto estático para información suplementaria.
+Las claves usan nombres separados por puntos, por ejemplo `stats.total` o `items.0.name`; si la raíz es un array se usa su primer elemento. Consulta las estructuras de widgets en la [guía de dashboards](./dashboards.md).
 
-**Campos de Formulario:**
-- Los formularios ahora soportan la **misma rejilla de varias columnas** que los dashboards.
-- Campos disponibles: `text`, `textarea`, `select`, `file`, `rating`, `number`, `email`, `date`.
+## Distribución del formulario
 
-### 3. Interacción Inteligente de Arrastrar y Soltar
-- **Reordenar Filas**: Arrastra el **asidero ☰** para mover una fila completa.
-- **Movimiento Inteligente de Widgets**: 
-    - **Insertar y Desplazar**: Soltar sobre un espacio **ocupado** inserta el widget y desplaza los demás.
-    - **Reemplazar**: Soltar sobre un **marcador vacío** reemplaza ese espacio, preservando el número de columnas actual.
-    - **Reordenar**: Los movimientos en la misma fila se gestionan inteligentemente para evitar conflictos de índice.
-    - **Limpieza Automática**: La columna de origen siempre se elimina y las filas vacías se borran.
-- **Feedback Visual**: Indicadores de soltado en tiempo real y estados hover guían tus colocaciones.
+Añade filas, elige la estructura y configura el tipo y propiedades de cada campo. El selector visual incluye texto, área de texto, selección, archivo, valoración, número, correo y fecha. Puedes reorganizar filas y campos arrastrándolos. Consulta la [guía de formularios](./forms.md) para el envío y la configuración.
 
-### 4. Paleta de Campos Disponibles
-Cuando haces clic en **"Ejecutar Prueba"** en la Configuración de Destino:
-- Las claves JSON de la respuesta aparecen en la paleta de **"📦 Campos Disponibles"**.
-- Haz clic en cualquier clave para autocompletar la "Clave" (Dashboard) o el "Nombre" (Formulario) del **widget seleccionado** (resaltado con un borde azul).
+## Configuración guardada
 
----
-
-## Lado Técnico
-
-### Persistencia del Diseño
-El diseño se almacena dentro del JSON de configuración mediante marcadores especiales:
-
-1.  **Widgets `break`**: Estos marcadores definen dónde comienza una nueva fila.
-2.  **Propiedad `layout`**: Almacenada en el widget `break` para definir la plantilla de la rejilla (ej: `"layout": "1fr 2fr 1fr"`).
-3.  **Tipo `none`**: Los espacios vacíos en la rejilla se almacenan como `{ "type": "none" }` para preservar la estructura al volver a editar.
-
-### Implementación de la Rejilla
-El sistema utiliza **CSS Grid** con variables dinámicas:
-- `--cols`: Número de columnas de igual ancho.
-- `--layout`: Patrón de `grid-template-columns` personalizado para filas asimétricas.
-
-La clase `.dashboard-row` en `panel-base.css` gestiona esta lógica:
-```css
-.dashboard-row {
-    display: grid;
-    grid-template-columns: var(--layout, repeat(var(--cols, 1), minmax(0, 1fr)));
-    gap: 1.5rem;
-}
-```
-
----
-
-## Ejemplo de Estructura JSON
+La lista `fields` o `widgets` guardada usa entradas `break` para comenzar filas, con un `layout` opcional como `1fr 2fr`. Las celdas vacías se representan con marcadores `none`. Por ejemplo:
 
 ```json
 {
-  "title": "Resumen de Clientes",
+  "title": "Resumen de clientes",
   "widgets": [
     { "type": "kpi", "key": "total", "label": "Total" },
-    { "type": "kpi", "key": "active", "label": "Activos" },
     { "type": "break", "layout": "1fr 2fr" },
     { "type": "chart", "key": "history", "label": "Crecimiento", "subtype": "area" },
     { "type": "none" }
@@ -85,10 +38,4 @@ La clase `.dashboard-row` en `panel-base.css` gestiona esta lógica:
 }
 ```
 
----
-
-## Consejos y Mejores Prácticas
-- **Formularios Multicolumna**: Usa columnas en los formularios para agrupar campos relacionados (ej: Ciudad y Código Postal en la misma fila).
-- **Espacios Vacíos**: Puedes dejar columnas vacías para crear alineaciones específicas; el front-end omitirá su renderizado pero respetará el espacio.
-- **Datos Anidados**: Usa la notación de punto (ej: `results[0].meta.value`) para las claves de datos.
-- **Rendimiento**: Los gráficos y widgets complejos están optimizados para re-renderizados dentro del diseño.
+Antes de publicar, define el slug y el estado de publicación y solicita al administrador la configuración de acceso. Una página sin publicar sigue siendo gestionable por editores autorizados en el panel, pero su URL frontend devuelve 404.

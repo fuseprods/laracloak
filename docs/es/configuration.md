@@ -1,48 +1,37 @@
-# Configuración de la Aplicación
+# Configuración
 
-Laracloak se configura principalmente a través de variables de entorno en el archivo `.env`.
+Laracloak lee la configuración de instalación del archivo `.env` de la raíz. Mantén este archivo privado y fuera del control de versiones; `.env.example` contiene valores iniciales sin secretos.
 
-## 🌍 Variables de Entorno (.env)
+## Entorno
 
-### Configuración General
-- `APP_NAME`: El nombre de tu instancia (por defecto "Laracloak").
-- `APP_URL`: La URL base de la aplicación (vital para generar enlaces correctamente).
-- `APP_KEY`: Clave de encriptación de Laravel. Generada con `php artisan key:generate`.
+- `APP_NAME` y `APP_URL` identifican la instalación y su URL pública.
+- `APP_ENV=production` y `APP_DEBUG=false` son apropiados para un despliegue real. Sirve la aplicación por HTTPS y define `SESSION_SECURE_COOKIE=true`.
+- `APP_KEY` se genera con `php artisan key:generate`. Guarda una copia con acceso restringido: es necesaria para descifrar los destinos y credenciales almacenados. No la regeneres en una instalación existente sin un plan de migración de los datos cifrados.
+- `APP_LOCALE` y `APP_FALLBACK_LOCALE` establecen valores predeterminados. Cada usuario autenticado puede guardar su propio idioma en **Mi perfil**.
 
-En producción, usa HTTPS y define `APP_DEBUG=false` y `SESSION_SECURE_COOKIE=true`. Conserva una copia de `APP_KEY` con acceso restringido. Laracloak la necesita para descifrar los destinos y las credenciales guardados.
+## Base de datos
 
-La [guía del proxy](./upstream_proxy.md) explica el transporte upstream y el acceso a redes privadas.
+El archivo `.env.example` suministrado utiliza el controlador MySQL. Los perfiles de pruebas verificados de la aplicación usan MySQL y MariaDB; consulta [Pruebas y CI/CD](./testing.md) para conocer la matriz y las protecciones de las bases de pruebas aisladas.
 
-### Base de Datos
-Por defecto usamos SQLite para mayor sencillez:
-```env
-DB_CONNECTION=sqlite
-```
-Si prefieres MySQL:
+Crea una base de datos y un usuario con permisos sobre ella; después configura la conexión en tu `.env` privado:
+
 ```env
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_DATABASE=nombre_db
-DB_USERNAME=usuario_db
-DB_PASSWORD=secreto
+DB_DATABASE=laracloak
+DB_USERNAME=tu_usuario_de_base_de_datos
+DB_PASSWORD=tu_contraseña_de_base_de_datos
 ```
 
----
+Los controladores predeterminados de sesiones, caché y colas utilizan la base de datos. Ejecuta las migraciones tras configurar la conexión; de lo contrario, funciones como el inicio de sesión pueden fallar antes de cargar la aplicación. La [guía de inicio](./getting_started.md) explica la primera instalación.
 
-## 🎨 Temas Visuales
+## Apariencia del usuario
 
-Laracloak soporta múltiples temas que pueden ser seleccionados por cada usuario desde su perfil. El sistema de temas inyecta dinámicamente variables CSS.
+Cada usuario autenticado puede abrir **Mi perfil**, elegir **Oscuro**, **Claro** o **Glass**, previsualizarlo y pulsar **Guardar tema**. La elección se guarda para ese usuario, no como ajuste global de administración. Desde el mismo perfil también puede cambiar su idioma.
 
-### Temas disponibles:
-1.  **Dark**: Modo oscuro clásico centrado en azules profundos y grises.
-2.  **Light**: Modo claro para entornos muy iluminados.
-3.  **Glassmorphism**: Estética futurista con transparencias, desenfoques (frosted glass) y bordes brillantes.
+## Conexiones upstream
 
-Para desarrolladores: Los temas se encuentran en `resources/css/themes/` y se sirven a través del `AssetController`.
+Las URL de destino y los valores de credenciales guardados se cifran con la clave de la aplicación. Consulta la [guía del proxy](./upstream_proxy.md) para configurar la seguridad de las conexiones y las redes privadas.
 
----
-
-## 🔐 Seguridad Upstream
-
-La aplicación utiliza el driver `encrypted` de Eloquent para almacenar las `destination_url` y los tokens de las `Credentials`. Esto significa que incluso si alguien obtiene acceso a la base de datos, no podrá leer las URLs de tus flujos de n8n o tus API Keys sin la `APP_KEY`.
+Después de cambiar ajustes de entorno en caché, limpia la caché de configuración con `php artisan config:clear` y vuelve a generarla según tu proceso de despliegue. Limpia la caché de aplicación solo cuando sea necesario: `php artisan cache:clear` usa el almacén de caché configurado.

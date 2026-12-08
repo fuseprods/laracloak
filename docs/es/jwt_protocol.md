@@ -1,70 +1,23 @@
-# Protocolo JWT en Laracloak
+# Protocolo JWT
 
-Este documento describe la especificación técnica de los JSON Web Tokens (JWT) generados por el sistema de credenciales de Laracloak para autenticarse contra servicios upstream.
+Este documento describe el comportamiento de las credenciales JWT en `UpstreamService`, desde el servidor. Laracloak incorpora la clave de firma o el token a la petición upstream en el servidor; no los incluye en la configuración de página del frontend.
 
-## Librería y Algoritmos
+## Tokens generados
 
-- **Librería**: `firebase/php-jwt` v6.0+
-- **Algoritmo por defecto**: `HS256` (HMAC con SHA-256).
-- **Algoritmos soportados**: Todos los soportados por la librería para firma simétrica (HS384, HS512, etc.), siempre que `credential.auth_value` contenga la clave secreta.
+Cuando una credencial JWT tiene `settings.mode` con valor `generation`, Laracloak firma un token con `firebase/php-jwt`, usando el valor cifrado de la credencial como clave de firma y `settings.alg` como algoritmo. Si falta el algoritmo, usa `HS256`. El formulario actual ofrece HMAC (`HS256`, `HS384`, `HS512`) y RSA (`RS256`, `RS384`, `RS512`); no ofrece algoritmos EC. Consulta el lockfile para conocer la versión instalada de la librería.
 
-## Estructura del Token
+El payload inicial es:
 
-El token generado consta de tres partes: Header, Payload y Signature.
+| Claim | Valor predeterminado |
+| --- | --- |
+| `iss` | URL configurada de la aplicación |
+| `iat` | Marca de tiempo Unix actual |
+| `exp` | Marca de tiempo Unix actual más 60 segundos |
 
-### 1. Header
+Si `settings.claims` es un array, sus valores se combinan **después** de los anteriores y sobrescriben las claims coincidentes. El formulario inicializa una claim `iss` personalizada con el origen del navegador. No se añade `nbf` por defecto. Configura las claims que espera el servicio receptor y no presupongas que se conserva la caducidad predeterminada si hay un `exp` personalizado.
 
-```json
-{
-  "typ": "JWT",
-  "alg": "HS256"
-}
-```
-*El algoritmo (`alg`) es configurable mediante `settings.alg`.*
+La librería genera la cabecera y firma del JWT; Laracloak envía el resultado como `Authorization: Bearer <token>`. Para RSA, el valor de firma es la clave privada; la clave pública opcional de la configuración es informativa y no se utiliza para firmar el token de salida.
 
-### 2. Payload
+## Tokens bearer almacenados
 
-El payload incluye claims estándar y personalizados.
-
-#### Claims Estándar (Automáticos)
-
-| Claim | Descripción | Valor |
-|-------|-------------|-------|
-| `iss` | Issuer (Emisor) | `config('app.url')` (La URL base de Laracloak) |
-| `iat` | Issued At (Emitido) | Timestamp actual (fijado en el momento de la petición) |
-| `exp` | Expiration (Expira) | `iat` + 60 segundos |
-| `nbf` | Not Before | (No establecido por defecto) |
-
-#### Claims Personalizados
-
-Cualquier par clave-valor definido en `credential.settings.claims` se fusionará en el payload, sobrescribiendo los calculados automáticamente si coinciden las claves.
-
-**Ejemplo de Payload Final:**
-
-```json
-{
-  "iss": "https://laracloak.internal",
-  "iat": 1708000000,
-  "exp": 1708000060,
-  "role": "service-account",
-  "scope": "read:data"
-}
-```
-
-### 3. Signature
-
-La firma se genera utilizando el algoritmo especificado y la clave secreta almacenada en `credential.auth_value`.
-
-`HMACSHA256(base64UrlEncode(header) + "." + base64UrlEncode(payload), secret)`
-
-## Flujo de Autenticación
-
-1. **Petición**: Un usuario o sistema solicita un recurso a través de Laracloak que apunta a un upstream protegido.
-2. **Resolución**: Laracloak identifica la credencial asociada al upstream.
-3. **Generación**: Si la credencial es de tipo `jwt` y modo `generation`:
-    - Se desencripta `auth_value` para obtener el secreto.
-    - Se construye el payload.
-    - Se firma el token.
-4. **Inyección**: El token se añade a la cabecera HTTP de la petición al upstream:
-   `Authorization: Bearer <token_generado>`
-5. **Envío**: La petición firmada se envía al upstream.
+Si una credencial JWT no tiene el modo de generación, el servicio envía su valor almacenado como token bearer sin modificar. La interfaz actual no ofrece un selector específico de token estático. En ambos modos se aplican las reglas de destino y credenciales descritas en [Proxy upstream](./upstream_proxy.md).

@@ -46,10 +46,10 @@ El campo "UI Configuration" define cómo se renderiza el formulario.
 | :--- | :--- |
 | `name` | El ID del campo que se enviará al upstream (ej: `email`). |
 | `label` | Texto que verá el usuario encima del campo. |
-| `type` | Tipo de entrada: `text`, `email`, `number`, `tel`, `textarea`, `select`, `password`. |
+| `type` | El editor visual ofrece `text`, `textarea`, `select`, `file`, `rating`, `number`, `email` y `date`. |
 | `placeholder` | Texto de ayuda dentro del campo. |
-| `required` | `true` o `false`. Añade validación HTML5 básica. |
-| `options` | (Solo para `select`) Lista de strings con las opciones. |
+| `required` | `true` o `false`. La mayoría de campos usan validación nativa del navegador; comprueba por separado las valoraciones, pues actualmente no se les aplica la validación obligatoria. |
+| `options` | (Solo para `select`) Textos u objetos con `value` y `label`. |
 
 ## Handlers de Éxito (Propiedades de la Página)
 
@@ -95,8 +95,4 @@ Al pulsar "Reservar mi plaza", Laracloak:
 1.  Recoge `user_email`, `job_title` y `newsletter`.
 2.  Añade las credenciales configuradas (si las hay).
 3.  Hace un POST al **Destination URL**.
-4.  Si el upstream responde 200 OK, muestra el **Success Message** y redirige si hay una **Redirect URL**.
-
-![Placeholder: Captura de pantalla del constructor de formularios visual](../assets/form_builder.png)
-
-![Placeholder: Captura de pantalla del formulario final renderizado en el front-end](../assets/form_frontend.png)
+4.  Si la respuesta del servicio es correcta, muestra el **mensaje de éxito** configurado y redirige si se ha definido una **URL de redirección** válida.

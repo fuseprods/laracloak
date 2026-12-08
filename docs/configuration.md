@@ -1,50 +1,37 @@
-# Configuration 🛠️
+# Configuration
 
-Laracloak is highly customizable through environment variables and the administrative panel.
+Laracloak reads installation settings from the root `.env` file. Keep this file private and out of version control; `.env.example` contains non-secret starting values.
 
-## 📄 Environment (.env)
+## Environment
 
-The `.env` file in the root of your project contains the core configuration.
+- `APP_NAME` and `APP_URL` identify the installation and its public URL.
+- `APP_ENV=production` and `APP_DEBUG=false` are appropriate for a live deployment. Serve it over HTTPS and set `SESSION_SECURE_COOKIE=true`.
+- `APP_KEY` is generated with `php artisan key:generate`. Keep a restricted backup: it is needed to decrypt saved destinations and credentials. Do not regenerate it on an existing installation without a migration plan for encrypted data.
+- `APP_LOCALE` and `APP_FALLBACK_LOCALE` set application defaults. Authenticated users can save their own language in **My Profile**.
 
-### Basic Settings
-*   `APP_NAME`: The name of your application.
-*   `APP_ENV`: Set to `production` in live environments.
-*   `APP_KEY`: Unique encryption key (generated via `php artisan key:generate`).
-*   `APP_URL`: The public URL of your installation (e.g., `https://cloak.yourdomain.com`).
+## Database
 
-In production, use HTTPS and set `APP_DEBUG=false` and `SESSION_SECURE_COOKIE=true`. Back up `APP_KEY` with restricted access. Laracloak uses it to decrypt saved destinations and credentials.
+The supplied `.env.example` uses the MySQL driver. The verified application test profiles use MySQL and MariaDB; see [Testing and CI/CD](./testing.md) for the matrix and isolated test-database safeguards.
 
-For upstream transport and private network settings, see the [upstream proxy guide](./upstream_proxy.md).
+Create a database and an account with permissions on that database, then set the connection values in your private `.env`:
 
-### Database
-*   **SQLite (Default)**:
-    ```env
-    DB_CONNECTION=sqlite
-    ```
-*   **MySQL**:
-    ```env
-    DB_CONNECTION=mysql
-    DB_HOST=127.0.0.1
-    DB_PORT=3306
-    DB_DATABASE=laracloak
-    DB_USERNAME=user
-    DB_PASSWORD=password
-    ```
-
-## 🎨 Personalization (Themes)
-
-You can change the visual appearance of Laracloak from the **Settings** section in the admin panel.
-
-### Available Themes
-*   **Dark Mode**: High contrast, ideal for low-light environments.
-*   **Light Mode**: Clean and classic professional look.
-*   **Glassmorphism**: Modern look with semi-transparent elements and blurs.
-
-## 🔄 Cache Management
-
-If you make changes to the `.env` file or configuration files, you might need to clear the cache:
-
-```bash
-php artisan config:clear
-php artisan cache:clear
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=laracloak
+DB_USERNAME=your_database_user
+DB_PASSWORD=your_database_password
 ```
+
+The default session, cache and queue drivers use the database. Run migrations after configuring the connection; otherwise features such as login may fail before the application can load. See [Quick Start](./getting_started.md) for first-time setup.
+
+## User appearance
+
+Each authenticated user can open **My Profile**, select **Dark**, **Light** or **Glass**, preview the result and choose **Save Theme**. The choice is saved for that user, not as a global administrative setting. The same profile lets the user update their language.
+
+## Upstream connections
+
+Saved destination URLs and credential values are encrypted with the application key. See the [upstream proxy guide](./upstream_proxy.md) for connection security and private-network configuration.
+
+After changing cached environment settings, clear the configuration cache with `php artisan config:clear` and rebuild it according to your deployment process. Clear application cache only when necessary: `php artisan cache:clear` uses the configured cache store.

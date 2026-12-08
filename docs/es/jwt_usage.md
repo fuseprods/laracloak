@@ -1,34 +1,20 @@
-# Uso de Credenciales JWT
+# Credenciales JWT
 
-Laracloak permite la autenticación mediante JWT (JSON Web Token) de dos formas:
-1. **HMAC (Secreto Compartido)**: Firma básica usando una clave secreta compartida.
-2. **PEM (RSA/EC)**: Firma asimétrica usando una Clave Privada.
+Las credenciales JWT autentican las peticiones que Laracloak realiza desde el servidor a un servicio upstream. En **Panel → Credenciales** (o **Mis credenciales** para un editor), selecciona **JWT / Bearer Token** e indica los hosts de destino permitidos. Las credenciales compartidas y personales tienen reglas de titularidad distintas; consulta [Proxy upstream](./upstream_proxy.md).
 
-## Configuración vía UI
+## Generar un token
 
-El formulario de creación/edición de credenciales ahora proporciona una interfaz amigable para configurar la generación dinámica de JWT. Ya no es necesario editar JSON manualmente.
+El formulario configura la generación de tokens. Selecciona un tipo de clave y un algoritmo ofrecido por el formulario:
 
-### 1. Tipo de Clave (Key Type)
-Selecciona el tipo de clave que deseas usar:
-- **HMAC Secret (Shared)**: Usa una clave simétrica (como `HS256`).
-- **PEM Key (RSA/EC)**: Usa una clave privada asimétrica (como `RS256`).
+- **Secreto HMAC**: `HS256`, `HS384` o `HS512`, con un secreto compartido.
+- **Clave privada PEM**: `RS256`, `RS384` o `RS512`, con una clave privada RSA. Puede guardarse una clave pública opcional en la configuración como referencia; Laracloak firma con la privada.
 
-### 2. Algoritmo
-Basado en el Tipo de Clave seleccionado, los algoritmos disponibles se poblarán automáticamente:
-- Para HMAC: `HS256`, `HS384`, `HS512`.
-- Para PEM: `RS256`, `RS384`, `RS512`, `ES256`, etc.
+Introduce el secreto o la clave privada y guarda. Al editar, dejar vacío el campo secreto conserva el valor existente. Las claves y valores de credenciales se cifran en reposo; protege la clave de la aplicación y no incluyas secretos en documentación, logs ni ejemplos.
 
-### 3. Claves / Secretos
-Dependiendo del Tipo de Clave, aparecerán campos diferentes:
-- **Shared Secret**: Para HMAC. Introduce tu cadena secreta aquí.
-- **Private Key**: Para PEM. Pega el contenido completo de tu PEM (empezando con `-----BEGIN PRIVATE KEY-----`).
-- **Public Key**: (Opcional/Informativo) Para PEM. Puede guardarse como referencia.
+Para generar un token, Laracloak parte de `iss`, `iat` y `exp` y después aplica las claims personalizadas configuradas. Estas pueden sobrescribir los valores predeterminados, incluida la caducidad. El formulario establece una claim de emisor basada en el origen del navegador. Consulta [Protocolo JWT](./jwt_protocol.md) para conocer el comportamiento exacto.
 
-> [!NOTE]
-> Todas las claves sensibles (Secretos y Claves Privadas) se almacenan de forma segura en la base de datos (`auth_value`), encriptadas en reposo.
+La petición utiliza `Authorization: Bearer <token>` sobre HTTPS. El servicio upstream debe validar la firma y las claims y aplicar su propia política de autorización.
 
-## Claims Automáticos
-Laracloak genera automáticamente los siguientes claims estándar para cada petición:
-- `iss`: Issuer (URL de la aplicación).
-- `iat`: Issued At (Marca de tiempo actual).
-- `exp`: Expiration (Marca de tiempo actual + 60 segundos).
+## Tokens bearer existentes
+
+En el servicio, una credencial JWT cuya configuración no indique generación envía su valor almacenado como token bearer. El formulario actual configura generación y no ofrece un selector específico de token estático. Comprueba cuidadosamente una integración existente antes de editar su configuración JWT.

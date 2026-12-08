@@ -2,7 +2,7 @@
 
 The approved visual reference is `mockups/interfaz/`. Its screens, styles and interactions live in `views.js`, `ui.css` and `app.js`. Compare each production screen against this composition, including the user portal, administration screens and editor.
 
-See [Testing and CI/CD](./testing.md) for the maintained browser suite, isolated MySQL/MariaDB profiles and screenshot baseline review. Historical reviews below describe the checks performed on their recorded dates.
+See [Testing and CI/CD](./testing.md) for the maintained browser suite, isolated MySQL/MariaDB profiles and screenshot baseline review. Use current CI results and reviewed browser baselines as verification evidence.
 
 ## Agreed design
 
@@ -72,22 +72,6 @@ Check geometric dialog centring, dismissal, inside clicks and pointer drags endi
 
 Build checks are `npm run build` and `npm run docs:build`. Render and error tests complement browser verification.
 
-## Verification status on December 8, 2026
-
-The browser matrix completed 584 combinations using Blade views and fictional data. It covered 22 administrator screens, 12 editor screens and 2 user screens appropriate to their roles, in light, dark and glass themes at widths of 1440, 1024, 768, 390 and 320 px. Additional runs covered long text, empty data, validation feedback and delegations. Checks covered rendering, page overflow, JavaScript errors, Tom Select loading and role-specific navigation.
-
-Temporary routes received their corresponding production route names to enable conditional resources. The review found and fixed actual multiple-select overflow on permission screens at 320 px. Tom Select's internal inputs regained their own dimensions.
-
-Computed style comparisons confirmed portal typography and spacing. Summary measurements also matched the prototype's welcome header, heading, four-metric grid and metric cards. Captures of the portal, summary, directories, profile and editors were reviewed across all three themes.
-
-Administrators see forms, dashboards, credentials and users in the summary. Editors see editable pages, personal credentials and drafts. Administrative activity uses a list with expandable target and IP details. Directories retain actual columns and actions, with filters, tables, empty states and result counts inside a shared surface. These adaptations connect the demonstration to actual application functionality.
-
-Gallery, search, preview and layout-picker checks covered centring and outside dismissal on desktop and mobile. Gallery, search and preview additionally verified Escape, inside clicks and pointer drags from inside to outside. Editor interactions covered request testing, field drag and drop, assignment, preview, resizing and JSON editing. Published form submission completed with a simulated response and the dashboard rendered charts and accessible data tables.
-
-Landing form and dashboard screenshots were regenerated from actual views with updated styles and fictional data. Application and documentation builds passed. The full 64-test suite passed on MySQL with 291 assertions. Transactional verification confirmed matching checksums across all 18 tables before and after the run.
-
-Review used Chrome. Actual production data and options replace the demonstration's fictional records and controls.
-
 ## Copy and languages
 
 The interface uses English translation keys with parallel JSON catalogs in `lang/en.json` and `lang/es.json`. Both contain 527 keys after the language review. Preserve equivalent meaning, parameters such as `:count` and `:name`, and instructions in each language. Counts use `trans_choice` for singular and plural forms. The JavaScript editor receives translations from `panel/pages/partials/page-builder-translations.blade.php`.
@@ -96,4 +80,8 @@ A form's default success message is generated in the language selected during cr
 
 The landing page selects Spanish or English screenshots according to the active language. English variants use the `-en` suffix in `public/img/` and contain fictional English data. Publication help explains that a draft stays unpublished and can be managed through the panel with editing permission.
 
-Validation messages for the fields in use and pagination have Spanish translations in `lang/es/validation.php` and `lang/es/pagination.php`. English uses the framework messages. Tests cover login validation responses, pagination, counts and defaults in both languages. Browser review completed 88 bilingual desktop and mobile combinations, plus landing screenshots and login page titles.
+Validation messages for the fields in use and pagination have Spanish translations in `lang/es/validation.php` and `lang/es/pagination.php`. English uses the framework messages. Tests cover login validation responses, pagination, counts and defaults in both languages.
+
+## Error pages
+
+The application shows cloak-themed pages for common HTTP errors. In production with debugging disabled, it also uses the custom 500 page; outside production or with debugging enabled, Laravel retains its error view for diagnosis.

@@ -5,16 +5,14 @@ Users can open and run published pages for which they have view permission. The 
 ## Destinations and credentials
 
 - Use HTTPS for public upstream destinations and for requests with credentials. Choose POST for forms and GET or POST for dashboards.
-- Administrators create shared credentials in **Panel → Credentials**. Laracloak supports Basic Auth, custom headers and JWT. Set the allowed hostnames on each credential. A wildcard such as `*.example.com` permits subdomains for shared credentials.
-- To delegate a credential to an editor, open **Editor delegations** on the credential and select the editor, exact destination URL and HTTP method. The grant covers saving that integration and testing it from the panel. Revocation prevents new configuration and diagnostics. Published pages continue using their saved integration subject to the runtime policy.
-
-![Credential management](./assets/credentials_management.png)
+- Administrators create shared credentials in **Panel → Credentials**. Laracloak supports Basic Auth, custom headers and JWT. Set the allowed hostnames on each credential: an empty list permits no destination. A wildcard such as `*.example.com` permits subdomains for shared credentials, but not the apex `example.com` itself.
+- To delegate a shared credential to an editor, open **Editor delegations** on the credential and select the editor, exact destination URL and HTTP method. Each delegation is tied to that editor, credential, canonical URL and method; it does not reveal the secret or grant page edit permission. The grant permits selecting the integration and testing it from the panel. Revocation prevents new uses of that delegation; an unchanged saved integration remains on the page and published pages can continue to run it subject to runtime policy.
 
 ### Personal credentials
 
 Editors can register their own credentials in **Panel → My Credentials** and select them on forms and dashboards they can edit. Enter exact hostnames or IP addresses for personal credentials. Users with view permission can run the integration on a published page.
 
-The owner can rotate or deactivate a personal credential. Deactivation blocks new requests from every linked page. Remove the credential from its pages before deleting it.
+Only the owner can manage their personal credential or select it for another integration. An existing page integration can be left unchanged by another authorized editor. The owner can rotate or deactivate the credential. Deactivation blocks new requests from every linked page. A personal credential also becomes unavailable if its owner no longer has the editor or administrator role. Remove the credential from its pages before deleting it. Credential fields are encrypted at rest; do not share secrets in documentation or logs.
 
 ## Private upstreams
 

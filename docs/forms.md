@@ -46,10 +46,10 @@ The "UI Configuration" field defines how the form is rendered.
 | :--- | :--- |
 | `name` | The field ID that will be sent to the upstream (ex: `email`). |
 | `label` | Text the user will see above the field. |
-| `type` | Input type: `text`, `email`, `number`, `tel`, `textarea`, `select`, `password`. |
+| `type` | The visual editor offers `text`, `textarea`, `select`, `file`, `rating`, `number`, `email` and `date`. |
 | `placeholder` | Help text inside the field. |
-| `required` | `true` or `false`. Adds basic HTML5 validation. |
-| `options` | (Only for `select`) List of strings with the options. |
+| `required` | `true` or `false`. Most fields use native browser validation; test rating fields separately, since their required validation is not currently applied. |
+| `options` | (Only for `select`) Strings or objects with `value` and `label`. |
 
 ## Success Handlers (Page Properties)
 
@@ -95,8 +95,4 @@ When clicking "Reserve my spot", Laracloak:
 1.  Collects `user_email`, `job_title`, and `newsletter`.
 2.  Adds configured credentials (if any).
 3.  Makes a POST to the **Destination URL**.
-4.  If the upstream responds with 200 OK, it shows the **Success Message** and redirects if there is a **Redirect URL**.
-
-![Placeholder: Screenshot of the visual form builder](./assets/form_builder.png)
-
-![Placeholder: Screenshot of the final rendered form on the front-end](./assets/form_frontend.png)
+4.  On a successful upstream response, it shows the configured **Success Message** and redirects if a valid **Redirect URL** is configured.
