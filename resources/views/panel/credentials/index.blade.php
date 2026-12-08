@@ -61,7 +61,7 @@
                                     </a>
                                     @if (! $credential->is_personal || $credential->pages_count === 0)
                                     <form action="{{ route('panel.credentials.destroy', $credential) }}" method="POST"
-                                        onsubmit="return confirm('{{ __('Delete this credential? Used by :count pages.', ['count' => $credential->pages_count ?? 0]) }}');">
+                                        onsubmit="return confirm('{{ trans_choice('Delete this credential? Used by :count pages.', $credential->pages_count ?? 0) }}');">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-danger">
@@ -83,7 +83,8 @@
             </table>
         </div>
 
-        <div style="margin-top: 1.5rem;">
+        <div class="directory-footer">
+            <span>{{ trans_choice(':count results', $credentials->total()) }}</span>
             {{ $credentials->withQueryString()->links() }}
         </div>
     </div>

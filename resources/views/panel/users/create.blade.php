@@ -49,7 +49,7 @@
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
                 <div class="form-group">
-                    <label for="password">Password</label>
+                    <label for="password">{{ __('Password') }}</label>
                     <input type="password" id="password" name="password" required>
                     @error('password')
                         <div style="color: var(--danger); font-size: 0.875rem; margin-top: 0.5rem;">{{ $message }}</div>
@@ -57,7 +57,7 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="password_confirmation">Confirm Password</label>
+                    <label for="password_confirmation">{{ __('Confirm Password') }}</label>
                     <input type="password" id="password_confirmation" name="password_confirmation" required>
                 </div>
             </div>

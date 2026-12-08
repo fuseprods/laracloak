@@ -631,7 +631,7 @@ export class PageBuilder {
         const value = document.createElement('span');
         const raw = readDashboardValue(this.availablePayload, widget.key);
         const sample = widget.type === 'info' ? widget.value : raw?.value ?? raw?.title ?? raw;
-        if (Array.isArray(sample)) value.textContent = this.__(':count items', { count: sample.length });
+        if (Array.isArray(sample)) value.textContent = this.__(sample.length === 1 ? ':count item' : ':count items', { count: sample.length });
         else if (['string', 'number', 'boolean'].includes(typeof sample)) value.textContent = String(sample).slice(0, 110);
         else if (widget.key && this.availablePayload !== null && raw === undefined) value.textContent = this.__('Field not found in the response');
         button.append(label, value, key);

@@ -12,7 +12,7 @@
 
     <div class="content-section full-width ui-directory">
         <form method="GET" action="{{ route('panel.groups.index') }}"
-            style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+            class="directory-filters">
             <div style="flex: 1;">
                 <input type="text" name="search" aria-label="{{ __('Search') }}" placeholder="{{ __('Search groups by name or description...') }}"
                     value="{{ request('search') }}">
@@ -31,13 +31,13 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach($groups as $group)
+                    @forelse($groups as $group)
                         <tr>
                             <td style="font-weight: 600;"><span class="table-name"><x-interface-icon name="group" tone="blue" /> {{ $group->name }}</span></td>
                             <td style="color: var(--text-muted);">{{ $group->description ?? __('No description') }}</td>
                             <td>
                                 <span class="badge badge-editor">
-                                    {{ __(':count users', ['count' => $group->users_count]) }}
+                                    {{ trans_choice(':count users', $group->users_count) }}
                                 </span>
                             </td>
                             <td>
@@ -56,12 +56,15 @@
                                 </div>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr><td colspan="4" class="directory-empty">{{ __('No groups found.') }}</td></tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
 
-        <div style="margin-top: 1.5rem;">
+        <div class="directory-footer">
+            <span>{{ trans_choice(':count results', $groups->total()) }}</span>
             {{ $groups->withQueryString()->links() }}
         </div>
     </div>

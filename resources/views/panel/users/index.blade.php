@@ -11,7 +11,7 @@
     </div>
 
     <div class="content-section full-width ui-directory">
-        <form method="GET" action="{{ route('panel.users') }}" style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+        <form method="GET" action="{{ route('panel.users') }}" class="directory-filters">
             <div style="flex: 1;">
                 <input type="text" name="search" aria-label="{{ __('Search') }}" placeholder="{{ __('Search by name or email...') }}"
                     value="{{ request('search') }}">
@@ -38,7 +38,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach($users as $user)
+                    @forelse($users as $user)
                         <tr>
                             <td style="font-weight: 500;">
                                 <div class="table-name"><x-interface-icon name="users" tone="blue" /> <div>{{ $user->name }}</div></div>
@@ -74,12 +74,15 @@
                                 </div>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr><td colspan="5" class="directory-empty">{{ __('No users found.') }}</td></tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
 
-        <div style="margin-top: 1.5rem;">
+        <div class="directory-footer">
+            <span>{{ trans_choice(':count results', $users->total()) }}</span>
             {{ $users->withQueryString()->links() }}
         </div>
     </div>

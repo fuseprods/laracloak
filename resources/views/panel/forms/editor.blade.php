@@ -72,7 +72,7 @@
                 </div>
                 <div class="form-group">
                     <label for="success_message">{{ __('Success Message') }}</label>
-                    <input type="text" id="success_message" name="success_message" value="{{ old('success_message', $form->success_message ?? __('Petición enviada correctamente.')) }}">
+                    <input type="text" id="success_message" name="success_message" value="{{ old('success_message', $form->success_message ?? __('Request sent successfully.')) }}">
                 </div>
                 <div class="form-group">
                     <label for="redirect_url">{{ __('Redirect URL (Optional)') }}</label>
@@ -116,7 +116,7 @@
         </div>
         <input type="hidden" name="is_published" value="0">
         <label class="interface-check"><input type="checkbox" name="is_published" value="1" @checked(old('is_published', $form->is_published ?? false))>{{ __('Publish this form') }}</label>
-        <p class="screen-subtitle">{{ __('If unchecked, it will be saved as a draft and only visible to staff.') }}</p>
+        <p class="screen-subtitle">{{ __('If unchecked, the page stays unpublished. Users with editing permission can manage it in the panel.') }}</p>
     </section>
 
     @if ($admin && $editing)

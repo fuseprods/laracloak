@@ -90,7 +90,7 @@
                                     @for($i = 5; $i >= 1; $i--)
                                         <input type="radio" id="star{{ $i }}-{{ $field['name'] }}" name="{{ $field['name'] }}" value="{{ $i }}"
                                             {{ !empty($field['required']) && $i == 0 ? 'required' : '' }} />
-                                        <label for="star{{ $i }}-{{ $field['name'] }}" title="{{ $i }} stars">★</label>
+                                        <label for="star{{ $i }}-{{ $field['name'] }}" title="{{ trans_choice(':count stars', $i) }}">★</label>
                                     @endfor
                                 </div>
 
@@ -140,7 +140,7 @@
         <div class="mt-8">
             <button type="submit" class="btn btn-primary btn-block" id="submit-btn">
                 <div class="spinner"></div>
-                <span>{{ $config['submit_label'] ?? 'Submit' }}</span>
+                <span>{{ $config['submit_label'] ?? __('Submit') }}</span>
             </button>
         </div>
     </form>

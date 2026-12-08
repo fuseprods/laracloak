@@ -9,7 +9,7 @@
                 :page-id="$page->id" :can-edit="Auth::check() && Auth::user()->can('update', $page)" />
         @else
             <div class="alert alert-error">
-                Unknown page type: {{ $page->type }}
+                {{ __('Unsupported page type.') }}
             </div>
         @endif
     </div>

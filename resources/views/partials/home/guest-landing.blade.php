@@ -1,9 +1,10 @@
 @php
     $repository = 'https://github.com/fuseprods/laracloak';
     $artwork = request()->query('portada') === 'original' ? 'portada-original.webp' : 'portada-escudo.webp';
+    $screenshotSuffix = app()->getLocale() === 'en' ? '-en' : '';
     $examples = [
-        ['dashboard', 'Operations dashboard', 'See metrics, trends and recent activity.', 'dashboard-screenshot.png'],
-        ['form', 'Incident form', 'Collect information and send it to your automation.', 'form-screenshot.png'],
+        ['dashboard', 'Operations dashboard', 'See metrics, trends and recent activity.', 'dashboard-screenshot'.$screenshotSuffix.'.png'],
+        ['form', 'Incident form', 'Collect information and send it to your automation.', 'form-screenshot'.$screenshotSuffix.'.png'],
     ];
     $features = [
         ['key', 'amber', 'Server-side connections', 'Laracloak manages destination URLs and credentials on the server. Assign access by page, user or group.'],

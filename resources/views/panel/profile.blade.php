@@ -45,7 +45,7 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label for="password">{{ __('New Password') }}</label>
-                        <input type="password" id="password" name="password" placeholder="Leave blank to keep current">
+                        <input type="password" id="password" name="password" placeholder="{{ __('Leave blank to keep current') }}" autocomplete="new-password">
                         @error('password')
                             <div class="error-text">{{ $message }}</div>
                         @enderror

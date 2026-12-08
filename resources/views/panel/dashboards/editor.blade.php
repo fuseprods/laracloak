@@ -127,7 +127,7 @@
         </div>
         <input type="hidden" name="is_published" value="0">
         <label class="interface-check"><input type="checkbox" name="is_published" value="1" @checked(old('is_published', $dashboard->is_published ?? false))>{{ __('Publish this dashboard') }}</label>
-        <p class="screen-subtitle">{{ __('If unchecked, it will be saved as a draft and only visible to staff.') }}</p>
+        <p class="screen-subtitle">{{ __('If unchecked, the page stays unpublished. Users with editing permission can manage it in the panel.') }}</p>
     </section>
 
     @if ($admin && $editing)

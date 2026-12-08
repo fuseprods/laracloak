@@ -12,7 +12,7 @@
 
     <div class="content-section full-width ui-directory">
         <form method="GET" action="{{ route('panel.categories.index') }}"
-            style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+            class="directory-filters">
             <div style="flex: 1;">
                 <input type="text" name="search" aria-label="{{ __('Search') }}" placeholder="{{ __('Search categories by name or description...') }}"
                     value="{{ request('search') }}">
@@ -31,13 +31,13 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach($categories as $category)
+                    @forelse($categories as $category)
                         <tr>
                             <td style="font-weight: 600;"><span class="table-name"><x-interface-icon name="folder" tone="amber" /> {{ $category->name }}</span></td>
                             <td style="color: var(--text-muted);">{{ $category->description ?? __('No description') }}</td>
                             <td>
                                 <span class="badge badge-admin">
-                                    {{ __(':count pages', ['count' => $category->pages_count]) }}
+                                    {{ trans_choice(':count pages', $category->pages_count) }}
                                 </span>
                             </td>
                             <td>
@@ -56,12 +56,15 @@
                                 </div>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr><td colspan="4" class="directory-empty">{{ __('No categories found.') }}</td></tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
 
-        <div style="margin-top: 1.5rem;">
+        <div class="directory-footer">
+            <span>{{ trans_choice(':count results', $categories->total()) }}</span>
             {{ $categories->withQueryString()->links() }}
         </div>
     </div>

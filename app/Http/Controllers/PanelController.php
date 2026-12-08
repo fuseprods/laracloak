@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\Page;
 use App\Models\AuditLog;
+use App\Models\Credential;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -18,11 +19,20 @@ class PanelController extends Controller
     public function index()
     {
         $editablePages = Page::accessibleTo(auth()->user(), 'can_edit');
+        $visibleCredentials = Credential::query()->where(fn ($visible) => $visible
+            ->where(fn ($owned) => $owned->ownedBy(auth()->user()))
+            ->when(auth()->user()->role === 'admin', fn ($query) => $query->orWhere('is_personal', false)));
         $publication = (clone $editablePages)->selectRaw('COUNT(*) as total, COALESCE(SUM(is_published), 0) as published')->first();
         $stats = [
             'publication_total' => (int) $publication->total,
             'publication_published' => (int) $publication->published,
             'recent_pages' => (clone $editablePages)->latest('updated_at')->limit(5)->get(),
+            'editable_forms' => (clone $editablePages)->where('type', 'form')->count(),
+            'published_forms' => (clone $editablePages)->where('type', 'form')->where('is_published', true)->count(),
+            'editable_dashboards' => (clone $editablePages)->where('type', 'dashboard')->count(),
+            'published_dashboards' => (clone $editablePages)->where('type', 'dashboard')->where('is_published', true)->count(),
+            'credentials' => (clone $visibleCredentials)->count(),
+            'active_credentials' => (clone $visibleCredentials)->where('is_active', true)->count(),
             'users' => User::count(),
             'admins' => User::where('role', 'admin')->count(),
             'pages' => Page::count(),

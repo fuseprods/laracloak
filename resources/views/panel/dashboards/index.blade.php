@@ -12,7 +12,7 @@
 
     <div class="content-section full-width ui-directory">
         <form method="GET" action="{{ route('panel.dashboards.index') }}"
-            style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+            class="directory-filters">
             <div style="flex: 1;">
                 <input type="text" name="search" aria-label="{{ __('Search') }}" placeholder="{{ __('Search dashboards by slug or source...') }}"
                     value="{{ request('search') }}">
@@ -89,7 +89,8 @@
             </table>
         </div>
 
-        <div style="margin-top: 1.5rem;">
+        <div class="directory-footer">
+            <span>{{ trans_choice(':count results', $dashboards->total()) }}</span>
             {{ $dashboards->withQueryString()->links() }}
         </div>
     </div>

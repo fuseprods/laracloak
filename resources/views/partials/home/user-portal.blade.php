@@ -5,10 +5,12 @@
 
 <div class="portal-toolbar">
     <h2 class="section-title">{{ __('My applications') }}</h2>
+    @if ($pages->isNotEmpty())
     <label class="application-search">
         <x-interface-icon name="search" />
         <input type="search" data-application-search aria-label="{{ __('Search applications') }}" placeholder="{{ __('Search applications') }}">
     </label>
+    @endif
 </div>
 <div class="portal-grid">
     @forelse ($pages as $page)
@@ -21,7 +23,7 @@
             @if ($page->config['description'] ?? $page->description)
                 <p>{{ $page->config['description'] ?? $page->description }}</p>
             @endif
-            <span class="open-link">{{ __('Open') }} <span aria-hidden="true">→</span></span>
+            <span class="open-link">{{ __('Open') }} <span aria-hidden="true">↗</span></span>
         </a>
     @empty
         <div class="portal-card">

@@ -1,6 +1,6 @@
 @extends('layouts.guest')
 
-@section('title_suffix', ' - Login')
+@section('title_suffix', ' · '.__('Login'))
 
 @section('content')
         <div class="auth-interface" id="login-card">

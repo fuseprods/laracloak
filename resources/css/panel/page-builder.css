@@ -1048,7 +1048,7 @@
 .pb-dashboard .pb-palette-tabs { background: var(--pb-subtle); border: 1px solid var(--border); border-radius: 8px; padding: .22rem; margin-top: .55rem; }
 .pb-dashboard .pb-palette-tab { color: var(--accent); background: transparent; border-color: transparent; }
 .pb-dashboard .pb-palette-tab.active { background: var(--tint); }
-.pb-dashboard .pb-palette-content { max-height: 390px; padding: .4rem 0; overflow: auto; }
+.pb-dashboard .pb-palette-content { max-height: 390px; padding: .4rem 0; overflow: auto; background: transparent; }
 .pb-dashboard .pb-palette-content :is(.pb-schema-node, .pb-field-item) { max-width: 100%; }
 .pb-dashboard :is(.pb-field-item, .pb-field-item-node) { color: var(--text-main); background: var(--pb-subtle); border-color: var(--border); }
 .pb-dashboard :is(.pb-field-value, .pb-field-meta, .pb-empty-note) { color: var(--text-muted); }

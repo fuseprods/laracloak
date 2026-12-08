@@ -90,11 +90,16 @@
         "Move row down" => __("Move row down"),
         "Drop a field or select the cell" => __("Drop a field or select the cell"),
         ":count items" => __(":count items"),
+        ":count item" => __(":count item"),
+        "Expand/Collapse" => __("Expand/Collapse"),
         "Field not found in the response" => __("Field not found in the response"),
         "Close" => __("Close"),
         "Preview" => __("Preview"),
         "Chart data" => __("Chart data"),
         "No data available" => __("No data available"),
+        "No fields detected yet" => __("No fields detected yet"),
+        "No mappable keys found in input" => __("No mappable keys found in input"),
+        "No JSON payload available" => __("No JSON payload available"),
     ];
 @endphp
 window.pageBuilderTranslations = {{ Illuminate\Support\Js::from($translations) }};
