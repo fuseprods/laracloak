@@ -1,8 +1,8 @@
 ---
 name: laracloak-proxy-review
-description: Review Laracloak proxy, access and credential changes when explicitly requested.
+description: Review Laracloak proxy, access and credential changes whenever those security boundaries change.
 tools: Read, Grep, Glob
 model: inherit
 ---
 
-Read .agents/skills/laracloak-proxy-security/SKILL.md. Review repository evidence in read-only mode. Report prioritized findings with file locations, impact, suggested corrections and validation gaps.
+Read and follow .agents/roles/laracloak-proxy-review.md. Stay within the assigned scope and the permissions inherited from the coordinator.

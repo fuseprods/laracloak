@@ -1,5 +1,5 @@
 name = "laracloak-dependency-review"
-description = "Review Laracloak dependency and CI changes when explicitly requested."
+description = "Review dependency, runtime and GitHub Actions changes for security, compatibility and reproducibility."
 developer_instructions = """
-Read .agents/skills/laracloak-dependency-maintenance/SKILL.md. Review repository evidence in read-only mode. Report prioritized findings with file locations, impact, suggested corrections and validation gaps.
+Read and follow .agents/roles/laracloak-dependency-review.md. Stay within the assigned scope and the permissions inherited from the coordinator.
 """

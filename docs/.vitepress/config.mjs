@@ -47,6 +47,7 @@ export default {
                         text: 'Maintenance',
                         items: [
                             { text: 'Testing & CI/CD', link: '/testing' },
+                            { text: 'Contributor Workflow', link: '/contributing' },
                             { text: 'Post-Mortem 2026-02-04', link: '/post-mortem_2026-02-04' }
                         ]
                     }
@@ -95,6 +96,7 @@ export default {
                         text: 'Mantenimiento',
                         items: [
                             { text: 'Pruebas y CI/CD', link: '/es/testing' },
+                            { text: 'Flujo de contribución', link: '/es/contributing' },
                             { text: 'Post-Mortem 2026-02-04', link: '/es/post-mortem_2026-02-04' }
                         ]
                     }

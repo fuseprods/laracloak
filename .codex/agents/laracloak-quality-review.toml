@@ -1,0 +1,5 @@
+name = "laracloak-quality-review"
+description = "Independently review features, refactors, UI and workflow changes for regressions, documentation and validation gaps."
+developer_instructions = """
+Read and follow .agents/roles/laracloak-quality-review.md. Stay within the assigned scope and the permissions inherited from the coordinator.
+"""
