@@ -53,7 +53,7 @@ Las referencias de `tests/Browser/snapshots/chromium/` pertenecen a Ubuntu 24.04
 3. Incorpora al commit los PNG revisados. Los cambios de navegador, runner o fuentes requieren revisar de nuevo las referencias.
 4. Exige que el PR normal pase sin `--update-snapshots`.
 
-La captura de referencias no hace commits ni despliega documentación. Una referencia ausente hace fallar el CI normal. Las primeras capturas cubren la portada española, el portal oscuro y el portal móvil glass. La revisión histórica de 584 casos sigue siendo una referencia manual. Esta suite sirve como base mantenida para la issue #6.
+La captura de referencias no hace commits ni despliega documentación. Su check de resumen se llama `Candidate baseline capture`, por lo que no satisface el `Quality gate` obligatorio. Una referencia ausente hace fallar el CI normal. Las primeras capturas cubren la portada española, el portal oscuro y el portal móvil glass. La revisión histórica de 584 casos sigue siendo una referencia manual. Esta suite sirve como base mantenida para la issue #6.
 
 ## Verificación y publicación
 

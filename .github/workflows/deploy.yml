@@ -202,7 +202,7 @@ jobs:
           retention-days: 7
 
   quality:
-    name: Quality gate
+    name: ${{ inputs.update_visual_baselines && 'Candidate baseline capture' || 'Quality gate' }}
     if: always()
     needs: [configuration, php, frontend, browser]
     runs-on: ubuntu-24.04

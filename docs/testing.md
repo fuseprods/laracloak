@@ -53,7 +53,7 @@ Ubuntu 24.04 with the pinned Playwright Chromium version owns `tests/Browser/sna
 3. Commit reviewed PNGs in the snapshot directory. Regenerate on browser/runner/font changes only after review.
 4. Require the normal PR run to pass without `--update-snapshots`.
 
-The capture run never commits screenshots or deploys documentation. Missing baselines fail normal CI; no automatic acceptance hides visual drift. The initial snapshots cover the Spanish landing, dark user portal and glass mobile portal. The complete historical 584-case review remains a manual reference; this suite is a maintained foundation for issue #6.
+The capture run never commits screenshots or deploys documentation. Its summary check is named `Candidate baseline capture`, so it cannot satisfy the required `Quality gate`. Missing baselines fail normal CI; no automatic acceptance hides visual drift. The initial snapshots cover the Spanish landing, dark user portal and glass mobile portal. The complete historical 584-case review remains a manual reference; this suite is a maintained foundation for issue #6.
 
 ## Continuous verification and delivery
 
