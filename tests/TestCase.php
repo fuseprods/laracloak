@@ -8,6 +8,14 @@ use Illuminate\Support\Facades\Http;
 
 abstract class TestCase extends BaseTestCase
 {
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+        Support\TestDatabase::guard($app);
+
+        return $app;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

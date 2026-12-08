@@ -1,0 +1,92 @@
+import { test, expect, login, theme, noOverflow } from './helpers.js';
+
+test('public home, bilingual copy, login and cloak 404', async ({ page }) => {
+    for (const locale of ['en', 'es']) {
+        await page.goto(`/?lang=${locale}`);
+        await expect(page.locator('h1')).toBeVisible();
+        await expect(page.locator('footer')).toContainText('© 2026 Laracloak.');
+        await noOverflow(page);
+        await page.goto(`/login?lang=${locale}`);
+        await expect(page.locator('#email')).toBeVisible();
+        await expect(page.locator('#email')).toHaveAccessibleName(/email|correo/i);
+    }
+    const response = await page.goto('/missing-browser-fixture');
+    expect(response.status()).toBe(404);
+    await expect(page.locator('.error-page')).toBeVisible();
+});
+
+for (const role of ['admin', 'editor', 'user']) {
+    test(`${role} uses real login, portal, profile and permitted screens`, async ({ page }) => {
+        await login(page, role);
+        const screens = ['/', '/profile', '/front/fixture-form', '/front/fixture-dashboard'];
+        if (role !== 'user') screens.push('/panel', '/panel/forms', '/panel/dashboards', '/panel/credentials', '/panel/forms/create', '/panel/dashboards/create');
+        if (role === 'admin') screens.push('/panel/users', '/panel/users/create', '/panel/groups', '/panel/groups/create', '/panel/categories', '/panel/categories/create');
+        for (const path of screens) {
+            const response = await page.goto(path);
+            expect(response.status(), path).toBe(200);
+            await expect(page.locator('main')).toBeVisible();
+            await noOverflow(page);
+        }
+        if (role === 'editor') {
+            expect((await page.goto('/panel/users')).status()).toBe(403);
+        }
+        expect((await page.goto('/front/fixture-draft')).status()).toBe(404);
+    });
+}
+
+test('portal remains responsive in all themes and both languages', async ({ page }) => {
+    await login(page, 'user');
+    for (const mode of ['light', 'dark', 'glass']) {
+        await theme(page, mode);
+        for (const locale of ['en', 'es']) {
+            await page.goto(`/?lang=${locale}`);
+            for (const width of [320, 390, 768, 1024, 1440]) {
+                await page.setViewportSize({ width, height: 1000 });
+                await noOverflow(page);
+                await expect(page.locator('h1')).toBeVisible();
+            }
+        }
+    }
+});
+
+test('empty table and leaderboard states are localized in the published dashboard', async ({ page }) => {
+    await login(page, 'user');
+    for (const [locale, label] of [['es', 'No hay datos disponibles'], ['en', 'No data available']]) {
+        await page.goto(`/front/fixture-dashboard?lang=${locale}`);
+        for (const type of ['table', 'leaderboard']) {
+            await expect(page.locator(`[data-widget-type="${type}"] .widget-body`)).toHaveText(label);
+        }
+        await expect(page.locator('canvas').first()).toBeVisible();
+    }
+});
+
+test('published form submits through the Laravel proxy using a deterministic upstream', async ({ page }) => {
+    await login(page, 'user');
+    await page.goto('/front/fixture-form');
+    await page.locator('[name=lot]').fill('LOT-128');
+    await page.locator('[name=notes]').fill('<script>fictional text</script>');
+    await page.locator('#submit-btn').click();
+    await expect(page.locator('#form-success')).toHaveText('Inspection received.');
+});
+
+test('search dialog centres, dismisses outside and with Escape, restores focus', async ({ page }) => {
+    await login(page);
+    await page.goto('/panel');
+    const open = page.locator('[data-open-search]');
+    const dialog = page.locator('[data-navigation-search]');
+    await open.click();
+    await expect(dialog).toBeVisible();
+    const box = await dialog.boundingBox();
+    const viewport = page.viewportSize();
+    expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(2);
+    await dialog.locator('input').click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+    await expect(open).toBeFocused();
+    await open.click();
+    await page.mouse.click(2, 2);
+    await expect(dialog).not.toBeVisible();
+    await expect(open).toBeFocused();
+});

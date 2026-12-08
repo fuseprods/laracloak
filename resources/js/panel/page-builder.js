@@ -680,6 +680,8 @@ export class PageBuilder {
         const dialog = document.createElement('dialog');
         dialog.className = 'interface-dialog wide pb-preview';
         dialog.dataset.chartDataLabel = this.__('Chart data');
+        dialog.dataset.chartError = this.__('Chart unavailable');
+        dialog.dataset.emptyLabel = this.__('No data available');
         dialog.setAttribute('aria-label', this.__('Preview'));
         const close = document.createElement('button');
         close.type = 'button';
@@ -715,6 +717,7 @@ export class PageBuilder {
         dialog.addEventListener('close', () => {
             renderers.forEach(entry => entry.renderer.dispose());
             dialog.remove();
+            this.container.querySelector('[data-pb-preview]')?.focus({ preventScroll: true });
         }, { once: true });
         document.body.append(dialog);
         dialog.showModal();

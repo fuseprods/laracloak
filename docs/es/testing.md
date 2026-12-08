@@ -1,0 +1,78 @@
+# Pruebas y CI/CD
+
+## Perfiles de base de datos
+
+El CI comprueba PHP 8.4 y 8.5 con MySQL 8.4 LTS y MariaDB 11.8 LTS. SQLite queda fuera de esta matriz. Instala desde los lockfiles de Composer y npm y usa la versión de Node indicada en `.node-version`.
+
+### Base de desarrollo existente
+
+Ejecuta este perfil únicamente con autorización del propietario, con copia de seguridad y sin escrituras concurrentes:
+
+```sh
+php scripts/test-shared-mysql.php
+```
+
+El ejecutor usa el `.env` existente sin modificarlo. Verifica que las tablas sean InnoDB, identifica la conexión, bloquea migraciones y sentencias de mantenimiento y permite escrituras únicamente dentro de transacciones. `RefreshDatabase` revierte los datos de prueba. Los checksums anteriores y posteriores deben coincidir. Los contadores autoincrementales pueden avanzar pese al rollback. Una interrupción cierra la conexión y revierte las transacciones. Las escrituras concurrentes de la aplicación invalidan la comparación.
+
+### Base desechable
+
+Configura mediante variables del proceso una base dedicada y un usuario limitado a ese esquema:
+
+```sh
+export APP_ENV=testing DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3306
+export DB_DATABASE=laracloak_test DB_USERNAME=laracloak_test DB_PASSWORD='local-test-password'
+export LARACLOAK_TEST_MODE=isolated LARACLOAK_TEST_RESET=laracloak_test
+php artisan test
+```
+
+Para MariaDB utiliza `DB_CONNECTION=mariadb`. En PowerShell asigna variables con `$env:NOMBRE='valor'`. La base configurada debe terminar en `_test` y coincidir con `LARACLOAK_TEST_RESET` antes de permitir su reinicio. PHPUnit sin un perfil explícito falla antes de modificar el esquema. Limpia expresamente la caché de configuración antes de probar. Las bases de los servicios de CI desaparecen al terminar cada job. No publiques credenciales ni snapshots de bases de datos.
+
+## Pruebas de navegador
+
+```sh
+npm ci
+npm run build
+npx --no-install playwright install chromium firefox webkit
+php scripts/test-browser-local.php --project=chromium --grep-invert @visual
+```
+
+El asistente utiliza los permisos de la conexión de desarrollo para preparar únicamente **`laracloak_browser_test`** y ejecuta Playwright con variables propias. Mantiene el `.env` y el esquema de desarrollo. Si el usuario no puede crear o utilizar esa base, un administrador debe habilitarla primero. Cada ejecución reinicia ese esquema dedicado y conserva sus datos ficticios para inspección hasta el siguiente reinicio.
+
+Omite `--project=chromium` para ejecutar todos los navegadores. El proyecto táctil utiliza emulación móvil de Chromium; la revisión en dispositivos físicos sigue siendo necesaria. `npm run test:browser` requiere que el perfil aislado del navegador ya esté configurado, como ocurre en CI.
+
+El router de `tests/Browser/` está fuera de `public/`. Exige `APP_ENV=browser-testing`, `LARACLOAK_BROWSER_TEST=1` y la comprobación de base aislada. Utiliza rutas reales, sesiones, CSRF, acceso y políticas de Laravel. Solo se simulan HTTP y DNS hacia el servicio externo. Las cuentas ficticias `admin@example.test`, `editor@example.test` y `user@example.test` usan la contraseña exclusiva de fixtures de `tests/Browser/prepare.php`.
+
+Las pruebas cubren pantallas por rol, respuestas publicadas, estados vacíos bilingües, esquema/grid/preview/JSON del dashboard, temas responsive del portal, errores de assets y modales. Git ignora capturas, trazas e informes. Los artefactos de fallos de CI contienen tráfico ficticio aislado y caducan a los siete días.
+
+### Revisión de referencias visuales
+
+Las referencias de `tests/Browser/snapshots/chromium/` pertenecen a Ubuntu 24.04 con la versión anclada de Chromium de Playwright. No las sustituyas por capturas de Windows.
+
+1. Lanza manualmente el workflow de verificación sobre la rama de trabajo con `update_visual_baselines=true`.
+2. Descarga `candidate-visual-baselines` y compara cada imagen con `mockups/interfaz/` y los cambios buscados.
+3. Incorpora al commit los PNG revisados. Los cambios de navegador, runner o fuentes requieren revisar de nuevo las referencias.
+4. Exige que el PR normal pase sin `--update-snapshots`.
+
+La captura de referencias no hace commits ni despliega documentación. Su check de resumen se llama `Candidate baseline capture`, por lo que no satisface el `Quality gate` obligatorio. Una referencia ausente hace fallar el CI normal. Las primeras capturas cubren la portada española, el portal oscuro y el portal móvil glass. La revisión histórica de 584 casos sigue siendo una referencia manual. Esta suite sirve como base mantenida para la issue #6.
+
+## Verificación y publicación
+
+Los PR ejecutan validaciones de configuración/traducciones, cuatro combinaciones PHP/base de datos, compilaciones de aplicación y documentación, auditorías completas de Composer/npm y pruebas Chromium funcionales y visuales. La ejecución diaria y `full_browsers=true` añaden Firefox, WebKit y táctil. `Quality gate` falla si cualquier job necesario falla, se cancela o se omite. Protege `main` con ese check estable tras su primer resultado correcto. La fusión es manual.
+
+Solo los pushes o ejecuciones manuales correctos de `main` publican `docs/.vitepress/dist` en Pages después del gate. Los PR y las ejecuciones programadas no despliegan. Laravel permanece local. Los jobs de compilación solo pueden leer el repositorio. Únicamente el despliegue de Pages recibe `pages:write` e `id-token:write`.
+
+Las Actions se fijan por SHA completo y las imágenes de base de datos por versión y digest. Las dependencias directas de npm son exactas y se comparan con el lockfile. Dependabot espera siete días para actualizaciones ordinarias de Composer/npm/Actions; las de seguridad de GitHub quedan fuera de esa espera. Documenta en el PR las excepciones de seguridad, avisos oficiales y pruebas. El validador local comprueba los anclajes y su coherencia; no consulta fechas de publicación ni certifica que no existan vulnerabilidades.
+
+## Anclajes revisados el 8 de diciembre de 2026
+
+Playwright 1.65.1 se publicó el 13 de noviembre y `actions/upload-artifact` 7.0.2 el 7 de octubre. Se conservaron las versiones de las dependencias de la aplicación, fijándolas exactamente. Las auditorías completas tras la instalación no detectaron avisos conocidos.
+
+El digest de la imagen etiquetada como MySQL `8.4.13` arranca con identidad completa **8.4.13.1**, comprobada en el log de CI. Oracle identifica esa actualización como [parche crítico de seguridad](https://dev.mysql.com/doc/relnotes/mysql/8.4/en/news-8-4-13-1.html). La imagen se reconstruyó el 8 de diciembre. MariaDB [11.8.10](https://mariadb.com/docs/release-notes/community-server/11.8/11.8.10) se publicó el 16 de noviembre con correcciones de seguridad; su imagen se reconstruyó el 2 de diciembre. Se aceptan estas reconstrucciones recientes como excepciones de seguridad al cooldown de imágenes. Las versiones del servidor superan los siete días. Los anclajes afectan a servicios efímeros de CI y no actualizan el servidor de base de datos local.
+
+## Traducciones y estilos pendientes
+
+Ejecuta `python scripts/validate_translations.py` y `python -m unittest discover -s scripts/tests`. Actualiza juntos los catálogos EN/ES y el puente del editor. Se verifican llamadas literales a `__()` y `trans_choice()` en las vistas activas, controladores, servicios y JavaScript. Las claves dinámicas requieren revisión de renderizado/navegador. Los catálogos PHP `errors.*` se comprueban en las pruebas funcionales. No traduzcas identificadores técnicos ni datos del usuario. El validador no identifica automáticamente todo texto literal visible.
+
+`layouts/base` carga por Vite `interface.css`, que importa `panel-base.css` e `interface-icons.css`. El panel añade Tom Select donde corresponde. Los editores añaden `page-builder.css` y `page-editor.js`; las páginas publicadas utilizan `front.js` y cargan ECharts bajo demanda.
+
+Las vistas históricas `panel/pages/create` y `edit` no tienen rutas, pero siguen utilizándose sus parciales de permisos y traducciones. `AssetController` conserva endpoints públicos de estilos/temas y endpoints autenticados del editor por compatibilidad. Esos módulos fuente no equivalen a bundles compilados de Vite. Inventaría los consumidores antes de eliminar archivos o rutas. La consolidación de CSS y las entradas antiguas continúan en la issue #9. La auditoría completa de teclado, contraste, lectores de pantalla y dispositivos táctiles continúa en la #10.

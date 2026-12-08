@@ -95,6 +95,8 @@ The system uses **polymorphic** relationships to allow full flexibility:
 
 See [AGENTS.md](AGENTS.md) for repository workflows, checks and agent setup. Use `npm.cmd` from PowerShell and the Node version recorded in `.node-version`.
 
+See [Testing & CI/CD](docs/testing.md) ([Español](docs/es/testing.md)) for the MySQL/MariaDB profiles, browser checks and screenshot review process. Follow planned work in the public [Laracloak Project](https://github.com/users/fuseprods/projects/4), also linked from this repository's Projects tab.
+
 ---
 
 ## 📝 To-Do

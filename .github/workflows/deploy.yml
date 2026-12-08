@@ -5,16 +5,79 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      full_browsers:
+        description: Run Firefox, WebKit and touch checks too
+        type: boolean
+        default: false
+      update_visual_baselines:
+        description: Generate candidate screenshots as an artifact for review
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17 4 * * *'
 
 permissions:
   contents: read
 
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  php:
+  configuration:
+    name: Configuration and translations
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/validate_agent_config.py
+      - run: python3 scripts/validate_translations.py
+      - run: python3 -m unittest discover -s scripts/tests
+      - run: python3 scripts/validate_dependency_policy.py
+
+  php:
+    name: PHP ${{ matrix.php }} / ${{ matrix.database.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         php: ['8.4.28', '8.5.13']
+        database:
+          - name: MySQL 8.4
+            driver: mysql
+            image: mysql:8.4.13@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
+            health: mysqladmin ping -h 127.0.0.1 -pfixture-root
+          - name: MariaDB 11.8
+            driver: mariadb
+            image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
+            health: healthcheck.sh --connect --innodb_initialized
+    services:
+      database:
+        image: ${{ matrix.database.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: fixture-root
+          MYSQL_DATABASE: laracloak_test
+          MYSQL_USER: laracloak_test
+          MYSQL_PASSWORD: fixture-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="${{ matrix.database.health }}"
+          --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: ${{ matrix.database.driver }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: laracloak_test
+      DB_USERNAME: laracloak_test
+      DB_PASSWORD: fixture-password
+      LARACLOAK_TEST_MODE: isolated
+      LARACLOAK_TEST_RESET: laracloak_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,17 +85,19 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
-          extensions: curl, pdo_sqlite
+          extensions: curl, pdo_mysql
           tools: composer:2.11.3
           coverage: none
       - run: composer validate --strict --no-interaction
       - run: composer install --prefer-dist --no-interaction
       - run: composer audit --locked --no-interaction
-        if: matrix.php == '8.4.28'
-      - run: php artisan test
+        if: matrix.php == '8.4.28' && matrix.database.driver == 'mysql'
+      - run: php artisan test --fail-on-deprecation
 
   frontend:
+    name: Application and documentation builds
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +108,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm audit --audit-level=high
-      - run: python3 scripts/validate_agent_config.py
+      - run: npm ls vite --all
       - run: npm run build
       - run: npm run docs:build
       - run: |
@@ -52,14 +117,115 @@ jobs:
           test -f docs/.vitepress/dist/logo.png
           grep -q '/laracloak/' docs/.vitepress/dist/index.html
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.update_visual_baselines
         with:
           path: docs/.vitepress/dist
 
-  deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [php, frontend]
+  browser:
+    name: Browser / ${{ matrix.project }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON((github.event_name == 'schedule' || inputs.full_browsers) && '["chromium","firefox","webkit","touch"]' || '["chromium"]') }}
+    services:
+      database:
+        image: mysql:8.4.13@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
+        env:
+          MYSQL_ROOT_PASSWORD: fixture-root
+          MYSQL_DATABASE: laracloak_browser_test
+          MYSQL_USER: laracloak_test
+          MYSQL_PASSWORD: fixture-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pfixture-root"
+          --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      CI: 'true'
+      APP_ENV: browser-testing
+      APP_DEBUG: 'false'
+      APP_URL: http://127.0.0.1:8765
+      APP_KEY: base64:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: laracloak_browser_test
+      DB_USERNAME: laracloak_test
+      DB_PASSWORD: fixture-password
+      LARACLOAK_TEST_MODE: isolated
+      LARACLOAK_TEST_RESET: laracloak_browser_test
+      LARACLOAK_BROWSER_TEST: '1'
+      BCRYPT_ROUNDS: '4'
+      SESSION_DRIVER: file
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4.28'
+          extensions: curl, pdo_mysql
+          tools: composer:2.11.3
+          coverage: none
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: composer install --prefer-dist --no-interaction
+      - run: npm ci
+      - run: npm run build
+      - run: npx --no-install playwright install --with-deps ${{ matrix.project == 'touch' && 'chromium' || matrix.project }}
+      - name: Browser regression tests
+        if: ${{ !inputs.update_visual_baselines }}
+        run: npx --no-install playwright test --project=${{ matrix.project }}
+      - name: Candidate visual baselines
+        if: github.event_name == 'workflow_dispatch' && inputs.update_visual_baselines && matrix.project == 'chromium'
+        run: npx --no-install playwright test --project=chromium --grep '@visual' --update-snapshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: browser-failure-${{ matrix.project }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch' && inputs.update_visual_baselines && matrix.project == 'chromium'
+        with:
+          name: candidate-visual-baselines
+          path: tests/Browser/snapshots/
+          retention-days: 7
+
+  quality:
+    name: ${{ inputs.update_visual_baselines && 'Candidate baseline capture' || 'Quality gate' }}
+    if: always()
+    needs: [configuration, php, frontend, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every verification job
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = json.loads(os.environ['RESULTS'])
+          failed = [name for name, result in results.items() if result['result'] != 'success']
+          if failed:
+              raise SystemExit('Required jobs failed, were cancelled or skipped: ' + ', '.join(failed))
+          PY
+
+  deploy:
+    name: Publish documentation
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.update_visual_baselines
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write
