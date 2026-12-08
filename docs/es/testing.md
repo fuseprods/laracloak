@@ -69,6 +69,14 @@ Playwright 1.65.1 se publicó el 13 de noviembre y `actions/upload-artifact` 7.0
 
 El digest de la imagen etiquetada como MySQL `8.4.13` arranca con identidad completa **8.4.13.1**, comprobada en el log de CI. Oracle identifica esa actualización como [parche crítico de seguridad](https://dev.mysql.com/doc/relnotes/mysql/8.4/en/news-8-4-13-1.html). La imagen se reconstruyó el 8 de diciembre. MariaDB [11.8.10](https://mariadb.com/docs/release-notes/community-server/11.8/11.8.10) se publicó el 16 de noviembre con correcciones de seguridad; su imagen se reconstruyó el 2 de diciembre. Se aceptan estas reconstrucciones recientes como excepciones de seguridad al cooldown de imágenes. Las versiones del servidor superan los siete días. Los anclajes afectan a servicios efímeros de CI y no actualizan el servidor de base de datos local.
 
+## Mantenimiento de dependencias
+
+### Revisión de PR de dependencias del 8 de diciembre de 2026
+
+El PR #14 actualiza concurrently a la versión exacta 10.0.7, publicada el 7 de noviembre. Su requisito Node >=22 queda cubierto por Node 24 anclado en el proyecto. El comando de desarrollo utiliza la CLI compatible, con nombres, colores y `--kill-others`; no utiliza la opción de la API JavaScript eliminada. Todos los paquetes npm modificados superan los siete días de espera.
+
+El PR #13 selecciona PHPUnit 13.4.8, del 19 de noviembre, compatible con PHP >=8.4.1, Laravel 13.45 y Collision 8.9.6. La cobertura queda fijada en el lockfile a 14.5.2, del 9 de noviembre. La versión 14.6.1 inicialmente seleccionada se publicó el 8 de diciembre con correcciones ordinarias de cobertura, por lo que queda fuera de esta actualización según el cooldown. El ejecutor compartido utiliza ahora `--do-not-record-test-run-history`. Ambos runtimes PHP locales pasaron 67 pruebas y 335 aserciones, conservando los checksums de las 18 tablas de desarrollo. Composer 2.11.3 validó el lockfile y no detectó avisos conocidos.
+
 ## Traducciones y estilos pendientes
 
 Ejecuta `python scripts/validate_translations.py` y `python -m unittest discover -s scripts/tests`. Actualiza juntos los catálogos EN/ES y el puente del editor. Se verifican llamadas literales a `__()` y `trans_choice()` en las vistas activas, controladores, servicios y JavaScript. Las claves dinámicas requieren revisión de renderizado/navegador. Los catálogos PHP `errors.*` se comprueban en las pruebas funcionales. No traduzcas identificadores técnicos ni datos del usuario. El validador no identifica automáticamente todo texto literal visible.

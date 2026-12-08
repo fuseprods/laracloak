@@ -29,7 +29,7 @@ foreach (simplexml_load_file('phpunit.xml')->php->env as $entry) {
 
 // Invoke PHPUnit in a separate process so the application key and test services
 // cannot affect the parent connection used for the before/after comparison.
-$command = array_merge([PHP_BINARY, 'vendor/phpunit/phpunit/phpunit', '--do-not-cache-result'], array_slice($argv, 1));
+$command = array_merge([PHP_BINARY, 'vendor/phpunit/phpunit/phpunit', '--do-not-record-test-run-history'], array_slice($argv, 1));
 $process = proc_open($command, [STDIN, STDOUT, STDERR], $pipes);
 if (! is_resource($process)) {
     throw new RuntimeException('Could not launch PHPUnit.');
