@@ -1,0 +1,31 @@
+name: Maintenance task
+description: Track documentation, CI, dependencies, refactors or other maintenance
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Proposed area
+      options: [Documentation, CI/CD, Dependencies, Testing, UI, Database, Localization, Accessibility]
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Objective, scope and acceptance criteria
+      description: Include related work and verifiable completion conditions.
+    validations:
+      required: true
+  - type: textarea
+    id: documentation
+    attributes:
+      label: Documentation impact
+      description: Affected English/Spanish guides and screenshots, or why none are needed.
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation plan
+      description: Relevant local tests and GitHub checks.
+    validations:
+      required: true

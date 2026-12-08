@@ -1,0 +1,32 @@
+name: Feature proposal
+description: Define a feature and its independently verifiable scope
+labels: [new feature]
+body:
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective and resulting behavior
+      description: Explain the user need and a concrete usage example.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Scope and acceptance criteria
+      description: Split large features into verifiable subtasks; identify related issues.
+    validations:
+      required: true
+  - type: textarea
+    id: documentation
+    attributes:
+      label: Documentation impact
+      description: Affected English/Spanish guides and screenshots, or why none are needed.
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation plan
+      description: Relevant local tests and GitHub checks.
+    validations:
+      required: true

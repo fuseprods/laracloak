@@ -1,0 +1,12 @@
+{
+  "repository": "fuseprods/laracloak",
+  "base_branch": "main",
+  "project": {"owner": "fuseprods", "number": 4},
+  "statuses": ["Backlog", "Ready", "In progress", "In review", "Done"],
+  "priorities": ["P1", "P2", "P3"],
+  "default_priority": "P2",
+  "areas": ["UI", "Testing", "Database", "Localization", "Dependencies", "CI/CD", "Accessibility", "Documentation"],
+  "branch_types": ["feat", "fix", "docs", "refactor", "test", "ci", "deps", "chore"],
+  "required_checks": ["Quality gate", "Work traceability"],
+  "delivery_workflow": "deploy.yml"
+}

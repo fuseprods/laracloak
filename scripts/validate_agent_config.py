@@ -37,22 +37,31 @@ def main():
 
     codex = {path.stem: path for path in (ROOT / ".codex/agents").glob("*.toml")}
     claude = {path.stem: path for path in (ROOT / ".claude/agents").glob("*.md")}
-    if not codex or codex.keys() != claude.keys():
-        raise ValueError("Both clients must expose the same review profiles")
+    roles = {path.stem: path for path in (ROOT / ".agents/roles").glob("*.md")}
+    if not codex or codex.keys() != claude.keys() or codex.keys() != roles.keys():
+        raise ValueError("Both clients must expose the same canonical roles")
 
     for name, path in codex.items():
         profile = tomllib.loads(path.read_text(encoding="utf-8"))
         fields, instructions = frontmatter(claude[name])
+        role, role_instructions = frontmatter(roles[name])
         if profile.get("name") != name or fields.get("name") != name:
             raise ValueError(f"{name}: mismatched profile names")
-        if profile.get("description") != fields.get("description") or not fields.get("description"):
+        if (profile.get("description") != fields.get("description")
+                or role.get("description") != fields.get("description") or role.get("name") != name
+                or not fields.get("description")):
             raise ValueError(f"{name}: mismatched descriptions")
-        if fields.get("tools") != "Read, Grep, Glob" or profile.get("developer_instructions", "").strip() != instructions.strip():
-            raise ValueError(f"{name}: review tools or instructions are out of sync")
-        if not any(f".agents/skills/{skill}/SKILL.md" in instructions for skill in canonical):
+        allowed = "Read, Grep, Glob, Edit, Write" if name == "laracloak-documentation-maintainer" else "Read, Grep, Glob"
+        if (fields.get("tools") != allowed or role.get("tools") != allowed or fields.get("model") != "inherit"
+                or set(profile) != {"name", "description", "developer_instructions"}
+                or profile.get("developer_instructions", "").strip() != instructions.strip()):
+            raise ValueError(f"{name}: tools, inheritance or instructions are out of sync")
+        if f".agents/roles/{name}.md" not in instructions:
+            raise ValueError(f"{name}: missing canonical role")
+        if not any(f".agents/skills/{skill}/SKILL.md" in role_instructions for skill in canonical):
             raise ValueError(f"{name}: missing canonical skill")
 
-    print(f"Validated {len(canonical)} skills and {len(codex)} review profiles.")
+    print(f"Validated {len(canonical)} skills and {len(codex)} agent profiles.")
 
 
 if __name__ == "__main__":

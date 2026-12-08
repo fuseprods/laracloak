@@ -1,0 +1,31 @@
+name: Bug report
+description: Report incorrect behavior with a verifiable expected result
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and reproduction
+      description: Describe actual and expected behavior. Use fictitious data; omit credentials, raw payloads and private logs.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Scope and acceptance criteria
+    validations:
+      required: true
+  - type: textarea
+    id: documentation
+    attributes:
+      label: Documentation impact
+      description: Affected English/Spanish guides and screenshots, or why none are needed.
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation plan
+      description: Relevant local tests, regression coverage and GitHub checks.
+    validations:
+      required: true
