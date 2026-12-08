@@ -15,12 +15,12 @@ test('schema assignment, native drag and drop, layout picker, preview and JSON r
     if (await expand.count() && !await expand.evaluate(node => node.classList.contains('is-expanded'))) await expand.click();
     const field = page.locator('[data-field="qc.total"]').first();
     await expect(field).toBeVisible();
-    await page.locator('.pb-cell-select').nth(1).click();
+    await page.locator('.pb-cell-select').nth(2).click();
     await field.click();
-    await expect(page.locator('.pb-cell-select').nth(1)).toContainText('qc.total');
+    await expect(page.locator('.pb-cell-select').nth(2)).toContainText('qc.total');
     if (testInfo.project.name !== 'touch') {
-        await field.dragTo(page.locator('.pb-widget').nth(1));
-        await expect(page.locator('.pb-cell-select').nth(1)).toContainText('qc.total');
+        await field.dragTo(page.locator('.pb-widget').first());
+        await expect(page.locator('.pb-cell-select').first()).toContainText('qc.total');
     }
     await page.locator('.pb-structure-btn').first().click();
     await expect(page.locator('dialog[open]')).toBeVisible();
@@ -34,6 +34,7 @@ test('schema assignment, native drag and drop, layout picker, preview and JSON r
     await page.locator('[data-toggle-dashboard-json]').click();
     const json = page.locator('textarea[name=config]');
     const before = JSON.parse(await json.inputValue());
+    expect(before.widgets[0].layout).toBe('1fr 1fr');
     await json.fill(JSON.stringify({ ...before, title: 'Round trip title' }));
     await page.locator('[data-toggle-dashboard-json]').click();
     await expect(page.locator('#pb-title')).toHaveValue('Round trip title');
