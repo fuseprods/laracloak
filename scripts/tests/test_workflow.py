@@ -170,6 +170,7 @@ class RemoteLifecycleTests(unittest.TestCase):
 
     def test_api_error_categories_do_not_leak_raw_output(self):
         for stderr, expected in (("dial tcp private.example:443 socket denied", "Network or sandbox"),
+                                 ("GET /issues/403: dial tcp socket denied", "Network or sandbox"),
                                  ("HTTP 403 sensitive-token", "Authorization failed"),
                                  ("user rejected sensitive-payload", "User rejected")):
             result = subprocess.CompletedProcess(["gh"], 1, "", stderr)

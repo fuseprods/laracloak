@@ -31,7 +31,7 @@ def run(argv, cwd=ROOT, stdin=None):
         diagnostic = (result.stderr or "").lower()
         if "rejected by user" in diagnostic or "user rejected" in diagnostic:
             reason = "User rejected the operation; stop and do not retry through another route."
-        elif re.search(r"\b(?:401|403)\b|resource not accessible|authentication failed", diagnostic):
+        elif re.search(r"\b(?:http(?:/[0-9.]+)?|status(?: code)?)\s*[:=]?\s*(?:401|403)\b|resource not accessible|authentication failed", diagnostic):
             reason = "Authorization failed; inspect account permissions without printing credentials."
         elif re.search(r"socket|dial tcp|resolve host|resolution|network|connection refused|timed out", diagnostic):
             reason = "Network or sandbox access failed; this does not prove invalid credentials."
