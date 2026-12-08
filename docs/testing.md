@@ -69,6 +69,14 @@ Playwright 1.65.1 was published on 13 November; `actions/upload-artifact` 7.0.2 
 
 The MySQL image tag `8.4.13` is pinned to a digest whose CI startup log confirms the full server identity **8.4.13.1**. Oracle identifies that update as a [critical security patch](https://dev.mysql.com/doc/relnotes/mysql/8.4/en/news-8-4-13-1.html). Its image was rebuilt on 8 December. MariaDB [11.8.10](https://mariadb.com/docs/release-notes/community-server/11.8/11.8.10) was released on 16 November with security corrections; its image was rebuilt on 2 December. These recent image rebuilds are accepted security exceptions to the image cooldown. The server releases themselves are older than seven days. These pins apply to ephemeral CI services and do not upgrade a local database server.
 
+## Dependency maintenance
+
+### Dependency PR review on 8 December 2026
+
+PR #14 updates concurrently to exactly 10.0.7 (published 7 November). Its Node >=22 requirement is covered by the pinned Node 24 runtime. The development command uses the supported CLI, including named/colorized processes and `--kill-others`; the removed JavaScript API option is not used. All changed npm packages exceed the seven-day cooldown.
+
+PR #13 selects PHPUnit 13.4.8 (19 November), compatible with PHP >=8.4.1, Laravel 13.45 and Collision 8.9.6. Its coverage dependency is locked to 14.5.2 (9 November). The initially selected 14.6.1 was published on 8 December and contains ordinary coverage fixes, so it remains outside this update under the cooldown policy. The shared runner now uses `--do-not-record-test-run-history`. Both local PHP runtimes passed 67 tests / 335 assertions, with matching checksums for all 18 development tables. Composer 2.11.3 validated the lockfile and reported no known advisories.
+
 ## Translation maintenance
 
 Run `python scripts/validate_translations.py` and `python -m unittest discover -s scripts/tests`. Update EN/ES catalogs and the editor translation bridge together. Literal `__()` / `trans_choice()` calls are checked in active templates, controllers, services and JavaScript. Dynamic catalog keys still need render/browser review. Structured `errors.*` PHP catalogs are exercised by feature tests. Technical identifiers and user data must not be translated. The validator does not infer that every literal string is interface copy.
