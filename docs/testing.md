@@ -63,6 +63,12 @@ Only successful trusted `main` pushes or manual runs publish `docs/.vitepress/di
 
 Actions use full commit SHAs and database images use explicit versions and digests. npm direct dependencies are exact and checked against the lockfile. Dependabot waits seven days for ordinary Composer/npm/Actions updates; GitHub security updates bypass this cooldown. Record security exceptions, upstream advisories and validation evidence in the PR before accepting a younger release. The offline pin validator checks configuration consistency; it does not independently query release dates or certify absence of vulnerabilities.
 
+## Pins reviewed on 8 December 2026
+
+Playwright 1.65.1 was published on 13 November; `actions/upload-artifact` 7.0.2 on 7 October. Existing application dependency versions were retained and made exact. Full-tree audits reported no known advisories after installation.
+
+The MySQL image tag `8.4.13` is pinned to a digest whose CI startup log confirms the full server identity **8.4.13.1**. Oracle identifies that update as a [critical security patch](https://dev.mysql.com/doc/relnotes/mysql/8.4/en/news-8-4-13-1.html). Its image was rebuilt on 8 December. MariaDB [11.8.10](https://mariadb.com/docs/release-notes/community-server/11.8/11.8.10) was released on 16 November with security corrections; its image was rebuilt on 2 December. These recent image rebuilds are accepted security exceptions to the image cooldown. The server releases themselves are older than seven days. These pins apply to ephemeral CI services and do not upgrade a local database server.
+
 ## Translation maintenance
 
 Run `python scripts/validate_translations.py` and `python -m unittest discover -s scripts/tests`. Update EN/ES catalogs and the editor translation bridge together. Literal `__()` / `trans_choice()` calls are checked in active templates, controllers, services and JavaScript. Dynamic catalog keys still need render/browser review. Structured `errors.*` PHP catalogs are exercised by feature tests. Technical identifiers and user data must not be translated. The validator does not infer that every literal string is interface copy.

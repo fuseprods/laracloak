@@ -92,7 +92,7 @@ jobs:
       - run: composer install --prefer-dist --no-interaction
       - run: composer audit --locked --no-interaction
         if: matrix.php == '8.4.28' && matrix.database.driver == 'mysql'
-      - run: php artisan test
+      - run: php artisan test --fail-on-deprecation
 
   frontend:
     name: Application and documentation builds

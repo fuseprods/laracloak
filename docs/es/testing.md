@@ -63,6 +63,12 @@ Solo los pushes o ejecuciones manuales correctos de `main` publican `docs/.vitep
 
 Las Actions se fijan por SHA completo y las imágenes de base de datos por versión y digest. Las dependencias directas de npm son exactas y se comparan con el lockfile. Dependabot espera siete días para actualizaciones ordinarias de Composer/npm/Actions; las de seguridad de GitHub quedan fuera de esa espera. Documenta en el PR las excepciones de seguridad, avisos oficiales y pruebas. El validador local comprueba los anclajes y su coherencia; no consulta fechas de publicación ni certifica que no existan vulnerabilidades.
 
+## Anclajes revisados el 8 de diciembre de 2026
+
+Playwright 1.65.1 se publicó el 13 de noviembre y `actions/upload-artifact` 7.0.2 el 7 de octubre. Se conservaron las versiones de las dependencias de la aplicación, fijándolas exactamente. Las auditorías completas tras la instalación no detectaron avisos conocidos.
+
+El digest de la imagen etiquetada como MySQL `8.4.13` arranca con identidad completa **8.4.13.1**, comprobada en el log de CI. Oracle identifica esa actualización como [parche crítico de seguridad](https://dev.mysql.com/doc/relnotes/mysql/8.4/en/news-8-4-13-1.html). La imagen se reconstruyó el 8 de diciembre. MariaDB [11.8.10](https://mariadb.com/docs/release-notes/community-server/11.8/11.8.10) se publicó el 16 de noviembre con correcciones de seguridad; su imagen se reconstruyó el 2 de diciembre. Se aceptan estas reconstrucciones recientes como excepciones de seguridad al cooldown de imágenes. Las versiones del servidor superan los siete días. Los anclajes afectan a servicios efímeros de CI y no actualizan el servidor de base de datos local.
+
 ## Traducciones y estilos pendientes
 
 Ejecuta `python scripts/validate_translations.py` y `python -m unittest discover -s scripts/tests`. Actualiza juntos los catálogos EN/ES y el puente del editor. Se verifican llamadas literales a `__()` y `trans_choice()` en las vistas activas, controladores, servicios y JavaScript. Las claves dinámicas requieren revisión de renderizado/navegador. Los catálogos PHP `errors.*` se comprueban en las pruebas funcionales. No traduzcas identificadores técnicos ni datos del usuario. El validador no identifica automáticamente todo texto literal visible.
