@@ -26,6 +26,8 @@ DB_PASSWORD=tu_contraseña_de_base_de_datos
 
 Los controladores predeterminados de sesiones, caché y colas utilizan la base de datos. Ejecuta las migraciones tras configurar la conexión; de lo contrario, funciones como el inicio de sesión pueden fallar antes de cargar la aplicación. La [guía de inicio](./getting_started.md) explica la primera instalación.
 
+![Apariencia del perfil](../assets/screenshots/profile-es.png)
+
 ## Apariencia del usuario
 
 Cada usuario autenticado puede abrir **Mi perfil**, elegir **Oscuro**, **Claro** o **Glass**, previsualizarlo y pulsar **Guardar tema**. La elección se guarda para ese usuario, no como ajuste global de administración. Desde el mismo perfil también puede cambiar su idioma.

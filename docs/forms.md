@@ -4,6 +4,24 @@ Forms in Laracloak allow you to capture user data and send it securely to an ups
 
 Use the form editor to configure and test the connection, arrange the fields, and set publication and permissions. **Advanced (JSON)** opens the same field configuration for direct editing. You can return to the visual editor after applying valid JSON.
 
+![Example published form](./assets/form-current-en.png)
+
+## Step by step: an inspection request
+
+1. In **Forms**, create a page and configure a connection to a test service. Add a title and description.
+
+![Form editor when creating](./assets/screenshots/form-editor-en.png)
+
+2. Create a two-column row: a required text field for the batch number and a priority dropdown. Add another row with a required details text area. The editor lets you adjust labels, options and required fields:
+
+![Field and row configuration](./assets/screenshots/walk-form-config-en.png)
+
+3. Save the configuration, define access and publish. When an authorized user opens the page, the first two columns and the details field appear as follows:
+
+![Published form result](./assets/screenshots/walk-form-result-en.png)
+
+The asterisk marks required fields. Test submission with fictional data and confirm the result with the test service before using real data.
+
 ## Configuration Structure (JSON)
 
 The "UI Configuration" field defines how the form is rendered.

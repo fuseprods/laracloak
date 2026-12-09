@@ -2,6 +2,9 @@
 
 Laracloak provides [forms](./forms.md) for submitting data to an upstream and [dashboards](./dashboards.md) for displaying upstream data. Both use the same page model, slug and permission system.
 
+
+![Create a form](./assets/screenshots/form-editor-en.png)
+
 ## Create and publish
 
 1. Sign in as an administrator or editor and open **Forms** or **Dashboards** in the panel. Choose **Create**.

@@ -18,6 +18,11 @@ Ver permite abrir y usar un formulario o dashboard publicado. Para editar la con
 
 Por ejemplo, concede al grupo Soporte permiso de vista sobre la categoría Herramientas internas y añade una persona al grupo. Esa persona podrá abrir las páginas publicadas de la categoría sin permisos individuales en cada página. Revisa los accesos al mover páginas entre categorías o cambiar la pertenencia a grupos.
 
+
+![Configuración de permisos de usuario](../assets/screenshots/permissions-es.png)
+
+La pantalla indica actualmente que los permisos directos sobrescriben los de grupo; el acceso efectivo combina las concesiones de ambos, como se explica arriba.
+
 ## Credenciales y auditoría
 
 El permiso para ver una página es independiente del permiso para gestionar una credencial. Por ejemplo, un editor puede conectar su credencial personal a una página que puede editar y todas las personas con acceso a la página publicada pueden ejecutar la integración sin ver su secreto. Las credenciales compartidas se pueden delegar para un editor, destino y método. Consulta [Proxy upstream](./upstream_proxy.md) para conocer titularidad, revocación y restricciones de ejecución.

@@ -2,6 +2,9 @@
 
 Laracloak ofrece [formularios](./forms.md) para enviar datos a un servicio y [dashboards](./dashboards.md) para mostrar los datos que devuelve. Ambos comparten modelo de página, slug y sistema de permisos.
 
+
+![Crear un formulario](../assets/screenshots/form-editor-es.png)
+
 ## Crear y publicar
 
 1. Inicia sesión como administrador o editor y abre **Formularios** o **Dashboards** en el panel. Elige **Crear**.

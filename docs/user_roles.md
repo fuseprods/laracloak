@@ -18,6 +18,11 @@ View permits opening and using a published form or dashboard. Editing configurat
 
 For example, grant the Support group View on the Internal Tools category and add a user to that group. That user can open its published pages without separate grants on each page. Review access when moving a page to a category or changing group membership.
 
+
+![User permission settings](./assets/screenshots/permissions-en.png)
+
+The screen currently labels direct permissions as overriding groups; effective access combines grants from both sources, as described above.
+
 ## Credentials and auditing
 
 Page view permission is independent of permission to manage a credential. For example, an editor can connect their personal credential to a page they can edit, and everyone with view access to that published page can run the integration without seeing its secret. Shared credentials can be delegated for an editor, destination and method. See [Upstream proxy](./upstream_proxy.md) for ownership, revocation and runtime restrictions.

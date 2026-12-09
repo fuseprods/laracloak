@@ -28,7 +28,7 @@ features:
 ## Take a look inside
 
 ### 📊 Real-time Dashboards
-Visualize data from your upstream services (n8n, Make) with a configurable refresh rate.
+Visualize upstream data from n8n or Make with a configurable refresh interval.
 
 ![Laracloak Dashboard Screenshot](assets/dashboard-current-en.png)
 

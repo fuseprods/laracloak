@@ -28,7 +28,7 @@ features:
 ## Echa un vistazo al interior
 
 ### 📊 Dashboards en Tiempo Real
-Visualiza datos desde tus servicios upstream (n8n, Make) con tasas de refresco automáticas y con actualizaci?n configurable.
+Visualiza datos desde tus servicios upstream (n8n, Make) con actualización configurable.
 
 ![Captura de pantalla Dashboard Laracloak](../assets/dashboard-current-es.png)
 

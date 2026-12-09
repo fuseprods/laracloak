@@ -26,6 +26,8 @@ DB_PASSWORD=your_database_password
 
 The default session, cache and queue drivers use the database. Run migrations after configuring the connection; otherwise features such as login may fail before the application can load. See [Quick Start](./getting_started.md) for first-time setup.
 
+![Profile appearance](./assets/screenshots/profile-en.png)
+
 ## User appearance
 
 Each authenticated user can open **My Profile**, select **Dark**, **Light** or **Glass**, preview the result and choose **Save Theme**. The choice is saved for that user, not as a global administrative setting. The same profile lets the user update their language.

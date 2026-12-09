@@ -85,3 +85,5 @@ Validation messages for the fields in use and pagination have Spanish translatio
 ## Error pages
 
 The application shows cloak-themed pages for common HTTP errors. In production with debugging disabled, it also uses the custom 500 page; outside production or with debugging enabled, Laravel retains its error view for diagnosis.
+
+![404 error page](./assets/screenshots/error-404-en.png)

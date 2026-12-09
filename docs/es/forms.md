@@ -4,6 +4,24 @@ Los Formularios en Laracloak permiten capturar datos del usuario y enviarlos de 
 
 Usa el editor para configurar y probar la conexión, distribuir los campos y definir la publicación y los permisos. **Avanzado (JSON)** permite editar directamente esa configuración. Puedes volver al editor visual después de aplicar un JSON válido.
 
+![Ejemplo de formulario publicado](../assets/form-current-es.png)
+
+## Ejemplo paso a paso: solicitud de inspección
+
+1. En **Formularios**, crea una página y configura la conexión con un servicio de pruebas. Añade título y descripción.
+
+![Editor de formulario al crear](../assets/screenshots/form-editor-es.png)
+
+2. Crea una fila de dos columnas: un campo de texto obligatorio para el número de lote y un desplegable para la prioridad. Añade otra fila con un área de texto obligatoria para los detalles. En el editor puedes modificar etiquetas, opciones y qué campos son obligatorios:
+
+![Configuración de campos y filas](../assets/screenshots/walk-form-config-es.png)
+
+3. Guarda la configuración, define el acceso y publica. Al abrir la página autorizada, las dos primeras columnas y el campo de detalles aparecen así:
+
+![Resultado del formulario publicado](../assets/screenshots/walk-form-result-es.png)
+
+El asterisco indica los campos obligatorios. Prueba el envío con datos ficticios y confirma el resultado con el servicio de pruebas antes de utilizarlo con datos reales.
+
 ## Estructura de Configuración (JSON)
 
 El campo "UI Configuration" define cómo se renderiza el formulario.

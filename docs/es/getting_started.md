@@ -37,6 +37,9 @@ Laracloak ofrece formularios y dashboards autenticados conectados a servicios de
 
 4. Para desarrollo local, ejecuta `php artisan serve` y abre la URL indicada. Inicia sesión con el correo y la contraseña del administrador inicial. Para un despliegue real, configura HTTPS y los ajustes de producción descritos en [Configuración](./configuration.md).
 
+
+![Pantalla de acceso](../assets/screenshots/login-es.png)
+
 ## Instalador web opcional
 
 Para una instalación nueva, prepara un esquema vacío en MySQL o MariaDB, instala las dependencias desde los lockfiles y compila el frontend. El servidor debe publicar `public/` por HTTPS y PHP debe detectar la petición como HTTPS. No puede existir `.env`, `storage/installed.lock` ni el archivo de caché de configuración.

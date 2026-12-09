@@ -8,6 +8,9 @@ Users can open and run published pages for which they have view permission. The 
 - Administrators create shared credentials in **Panel → Credentials**. Laracloak supports Basic Auth, custom headers and JWT. Set the allowed hostnames on each credential: an empty list permits no destination. A wildcard such as `*.example.com` permits subdomains for shared credentials, but not the apex `example.com` itself.
 - To delegate a shared credential to an editor, open **Editor delegations** on the credential and select the editor, exact destination URL and HTTP method. Each delegation is tied to that editor, credential, canonical URL and method; it does not reveal the secret or grant page edit permission. The grant permits selecting the integration and testing it from the panel. Revocation prevents new uses of that delegation; an unchanged saved integration remains on the page and published pages can continue to run it subject to runtime policy.
 
+
+![Create a credential](./assets/screenshots/credentials-en.png)
+
 ### Personal credentials
 
 Editors can register their own credentials in **Panel → My Credentials** and select them on forms and dashboards they can edit. Enter exact hostnames or IP addresses for personal credentials. Users with view permission can run the integration on a published page.
