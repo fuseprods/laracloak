@@ -4,6 +4,25 @@ Dashboards display data returned by an upstream service. Open **Dashboards** in 
 
 The test performs a real request and its response stays in the current editor session. The saved configuration contains widget settings and paths, not the sample payload. Filters remove configured keys recursively from JSON responses.
 
+![Example dashboard](./assets/dashboard-current-en.png)
+
+## Step by step: a quality dashboard
+
+1. In **Dashboards**, create a page and enter the service URL. The test call is real: use a test service and fictional data.
+
+![Dashboard editor when creating](./assets/screenshots/dashboard-editor-en.png)
+
+2. Select **Test connection**. The received-data tree displays the response keys. In this example, `produccion` contains categories and a numerical series.
+3. Add three rows with **3, 2 and 1 columns**. Place a yield KPI and two charts in the first row, two charts in the second and a table in the third. Assign `rendimiento` to the KPI, `produccion` to the charts and `inspecciones` to the table. For the charts, select **Bar**, **Line**, **Donut** and **Pie**. The selected cell and its properties appear on the right:
+
+![Chart configuration and properties](./assets/screenshots/walk-dashboard-config-en.png)
+
+4. Open **Preview**. The KPI shows the percentage of approved batches and its change; charts occupy the first two rows and the table spans the last row. The same values appear as bars, a line, a ring and slices; changing the chart type changes the presentation, not the data. This screenshot uses a simulated response for the example.
+
+![Four chart types in preview](./assets/screenshots/walk-dashboard-result-en.png)
+
+5. Review the labels and each chart's accessible data table. Save, configure access and publish when ready. Area and gauge variants are also available; choose data appropriate for each type.
+
 ## Widgets and data
 
 Use the visual selector or configure the `widgets` array in Advanced JSON:

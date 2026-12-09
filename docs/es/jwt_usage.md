@@ -2,6 +2,8 @@
 
 Las credenciales JWT autentican las peticiones que Laracloak realiza desde el servidor a un servicio upstream. En **Panel → Credenciales** (o **Mis credenciales** para un editor), selecciona **JWT / Bearer Token** e indica los hosts de destino permitidos. Las credenciales compartidas y personales tienen reglas de titularidad distintas; consulta [Proxy upstream](./upstream_proxy.md).
 
+![Configuración de credencial JWT](../assets/screenshots/jwt-es.png)
+
 ## Generar un token
 
 El formulario configura la generación de tokens. Selecciona un tipo de clave y un algoritmo ofrecido por el formulario:

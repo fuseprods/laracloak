@@ -82,6 +82,8 @@ La portada selecciona capturas españolas o inglesas según el idioma activo. La
 
 Los mensajes de validación de los campos utilizados y la paginación tienen traducciones españolas en `lang/es/validation.php` y `lang/es/pagination.php`. El inglés utiliza los mensajes del framework. Las pruebas cubren la respuesta de validación del acceso, la paginación, los recuentos y los valores predeterminados en ambos idiomas.
 
-## P?ginas de error
+## Páginas de error
 
-La aplicaci?n muestra p?ginas de error con la composici?n de capa para los errores HTTP habituales. En producci?n con depuraci?n desactivada se usa tambi?n la p?gina personalizada para 500; fuera de producci?n o con depuraci?n activada, Laravel conserva su vista de error para facilitar el diagn?stico.
+La aplicación muestra páginas de error con la composición de capa para los errores HTTP habituales. En producción con depuración desactivada se usa también la página personalizada para 500; fuera de producción o con depuración activada, Laravel conserva su vista de error para facilitar el diagnóstico.
+
+![Página de error 404](../assets/screenshots/error-404-es.png)

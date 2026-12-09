@@ -10,6 +10,8 @@ Los filtros de claves son nombres separados por comas que se eliminan recursivam
 
 ![Editor y cuadrícula de dashboard](../assets/screenshots/dashboard-editor-es.png)
 
+![Esquema del dashboard tras probar la conexión](../assets/screenshots/dashboard-schema-es.png)
+
 ## Distribución del dashboard
 
 1. Añade una fila y selecciona su estructura (de una a seis columnas, incluidos diseños asimétricos).

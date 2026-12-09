@@ -4,6 +4,25 @@ Los dashboards muestran los datos que devuelve un servicio. Abre **Dashboards** 
 
 La prueba realiza una petición real y su respuesta permanece en la sesión actual del editor. La configuración guardada contiene ajustes y rutas de los widgets, no el payload de muestra. Los filtros eliminan recursivamente las claves configuradas de las respuestas JSON.
 
+![Ejemplo de dashboard](../assets/dashboard-current-es.png)
+
+## Ejemplo paso a paso: un dashboard de calidad
+
+1. En **Dashboards**, crea una página e indica la URL del servicio. La petición de prueba es real: utiliza un servicio de pruebas y datos ficticios.
+
+![Editor de dashboard al crear](../assets/screenshots/dashboard-editor-es.png)
+
+2. Pulsa **Probar conexión**. El árbol de datos recibidos muestra las claves de la respuesta. En este ejemplo, `produccion` contiene categorías y una serie numérica.
+3. Añade tres filas de **3, 2 y 1 columnas**. En la primera coloca un KPI de rendimiento y dos gráficos; en la segunda, otros dos gráficos; en la tercera, una tabla. Asigna `rendimiento` al KPI, `produccion` a los gráficos y `inspecciones` a la tabla. Para los gráficos, selecciona **Barras**, **Línea**, **Donut** y **Tarta**. La celda seleccionada y sus propiedades se ven a la derecha:
+
+![Configuración de gráficos y propiedades](../assets/screenshots/walk-dashboard-config-es.png)
+
+4. Abre **Vista previa**. El KPI muestra el porcentaje de lotes aprobados y su variación; los gráficos ocupan las dos primeras filas y la tabla aprovecha el ancho completo de la última. Los mismos valores aparecen como barras, línea, anillo y sectores; cambiar el tipo modifica la representación, no los datos. Esta captura usa una respuesta simulada para el ejemplo.
+
+![Resultado de cuatro tipos de gráfico](../assets/screenshots/walk-dashboard-result-es.png)
+
+5. Revisa las etiquetas y la tabla accesible de datos de cada gráfico. Guarda, configura el acceso y publica cuando esté listo. También hay variantes de área y medidor; necesitan datos adecuados al tipo elegido.
+
 ## Widgets y datos
 
 Usa el selector visual o configura la lista `widgets` en el JSON avanzado:

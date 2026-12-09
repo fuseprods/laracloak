@@ -11,6 +11,8 @@ Response key filters specify comma-separated keys to remove recursively from JSO
 
 ![Dashboard editor and grid](./assets/screenshots/dashboard-editor-en.png)
 
+![Dashboard schema after a connection test](./assets/screenshots/dashboard-schema-en.png)
+
 ## Dashboard layout
 
 1. Add a row and choose its structure (one to six columns, including asymmetric layouts).
