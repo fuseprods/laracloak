@@ -2,7 +2,7 @@ export default {
     title: "Laracloak",
     description: "Secure Proxy & Dynamic Interface Platform",
     base: '/laracloak/',
-    head: [['link', { rel: 'icon', href: '/laracloak/logo.png' }]],
+    head: [['link', { rel: 'icon', href: '/laracloak/laracloak-shield.webp', type: 'image/webp' }]],
     appearance: 'dark',
 
     locales: {
@@ -60,6 +60,12 @@ export default {
             link: '/es/',
             description: 'Plataforma de Interfaz Dinámica y Proxy Seguro',
             themeConfig: {
+                sidebarMenuLabel: 'Menú',
+                outlineTitle: 'En esta página',
+                returnToTopLabel: 'Volver arriba',
+                langMenuLabel: 'Cambiar idioma',
+                darkModeSwitchLabel: 'Cambiar tema',
+                docFooter: { prev: 'Página anterior', next: 'Página siguiente' },
                 nav: [
                     { text: 'Inicio', link: '/es/' },
                     { text: 'Guía', link: '/es/getting_started' },
@@ -106,7 +112,7 @@ export default {
     },
 
     themeConfig: {
-        logo: '/logo.png',
+        logo: { src: '/laracloak-shield.webp', alt: '' },
         socialLinks: [
             { icon: 'github', link: 'https://github.com/fuseprods/laracloak' }
         ]

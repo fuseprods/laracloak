@@ -13,8 +13,8 @@ hero:
       text: Ver en GitHub
       link: https://github.com/fuseprods/laracloak
   image:
-    src: /logo.png
-    alt: Laracloak Logo
+    src: /laracloak-shield.webp
+    alt: Escudo de Laracloak
 
 features:
   - title: Seguridad sin secretos 🛡️
@@ -26,6 +26,8 @@ features:
 ---
 
 ## Echa un vistazo al interior
+
+Selecciona una captura para ampliarla. Toca de nuevo la imagen, pulsa fuera de ella o presiona Escape para cerrarla.
 
 ### 📊 Dashboards en Tiempo Real
 Visualiza datos desde tus servicios upstream (n8n, Make) con actualización configurable.
