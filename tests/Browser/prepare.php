@@ -56,6 +56,15 @@ foreach ($configs as $type => $config) {
         ]);
     }
 }
+$persistenceForm = Page::create([
+    'slug' => 'fixture-form-persistence', 'destination_url' => 'https://service.example.test/form',
+    'upstream_method' => 'POST', 'type' => 'form', 'config' => $configs['form'],
+    'is_published' => false, 'refresh_rate' => 0,
+]);
+$persistenceForm->permissions()->create([
+    'subject_type' => User::class, 'subject_id' => $people['editor']->id,
+    'can_view' => true, 'can_edit' => true,
+]);
 Page::create([
     'slug' => 'fixture-draft', 'type' => 'dashboard', 'is_published' => false,
     'destination_url' => 'https://service.example.test/dashboard', 'config' => $configs['dashboard'],

@@ -42,7 +42,7 @@ To run all browsers, omit `--project=chromium`. The touch project uses Chromium'
 
 The router in `tests/Browser/` is outside `public/`. It requires `APP_ENV=browser-testing`, `LARACLOAK_BROWSER_TEST=1` and the isolated database guard. It uses real application routes, sessions, CSRF, login and policies. Only upstream HTTP and DNS are simulated. Fictional users `admin@example.test`, `editor@example.test` and `user@example.test` use the fixture-only password in `tests/Browser/prepare.php`.
 
-Checks cover role-specific screens, published responses, bilingual empty states, the dashboard schema/grid/preview/JSON path, responsive portal themes, asset failures and dialog interaction. Screenshots, traces and reports are ignored by Git. CI failure artifacts contain only isolated fixture traffic and expire after seven days.
+Checks cover role-specific screens, published responses, bilingual empty states, dashboard schema assignment and grid proportions, form editor JSON and persistence, representative responsive themes and locales, asset failures and dialog interaction. Asset checks include HTTP errors and failed stylesheet, script, image and font requests; cancelled requests are excluded. Screenshots, traces and reports are ignored by Git. CI failure artifacts contain only isolated fixture traffic and expire after seven days.
 
 ### Visual baseline review
 

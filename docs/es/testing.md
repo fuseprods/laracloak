@@ -42,7 +42,7 @@ Omite `--project=chromium` para ejecutar todos los navegadores. El proyecto tác
 
 El router de `tests/Browser/` está fuera de `public/`. Exige `APP_ENV=browser-testing`, `LARACLOAK_BROWSER_TEST=1` y la comprobación de base aislada. Utiliza rutas reales, sesiones, CSRF, acceso y políticas de Laravel. Solo se simulan HTTP y DNS hacia el servicio externo. Las cuentas ficticias `admin@example.test`, `editor@example.test` y `user@example.test` usan la contraseña exclusiva de fixtures de `tests/Browser/prepare.php`.
 
-Las pruebas cubren pantallas por rol, respuestas publicadas, estados vacíos bilingües, esquema/grid/preview/JSON del dashboard, temas responsive del portal, errores de assets y modales. Git ignora capturas, trazas e informes. Los artefactos de fallos de CI contienen tráfico ficticio aislado y caducan a los siete días.
+Las pruebas cubren pantallas por rol, respuestas publicadas, estados vacíos bilingües, asignación de esquema y proporciones del grid del dashboard, JSON y guardado del editor de formularios, temas e idiomas responsive representativos, errores de assets y modales. La comprobación de assets incluye errores HTTP y peticiones fallidas de hojas de estilo, scripts, imágenes y fuentes; excluye las peticiones canceladas. Git ignora capturas, trazas e informes. Los artefactos de fallos de CI contienen tráfico ficticio aislado y caducan a los siete días.
 
 ### Revisión de referencias visuales
 
