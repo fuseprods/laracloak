@@ -49,6 +49,25 @@ test('portal remains responsive in all themes and both languages', async ({ page
     }
 });
 
+test('editor and profile screens fit representative narrow and wide viewports', async ({ page }) => {
+    await login(page, 'editor');
+    for (const [path, locale, mode] of [
+        ['/profile', 'en', 'light'],
+        ['/panel/forms/create', 'es', 'dark'],
+        ['/panel/dashboards/create', 'en', 'glass'],
+    ]) {
+        await theme(page, mode);
+        await page.goto(`${path}?lang=${locale}`);
+        await expect(page.locator('html')).toHaveClass(new RegExp(`\\btheme-${mode}\\b`));
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        for (const width of [320, 390, 768, 1024, 1440]) {
+            await page.setViewportSize({ width, height: 1000 });
+            await expect(page.locator('main')).toBeVisible();
+            await noOverflow(page);
+        }
+    }
+});
+
 test('empty table and leaderboard states are localized in the published dashboard', async ({ page }) => {
     await login(page, 'user');
     for (const [locale, label] of [['es', 'No hay datos disponibles'], ['en', 'No data available']]) {

@@ -3,9 +3,17 @@ import { expect, test as base } from '@playwright/test';
 export const test = base.extend({
     page: async ({ page }, use) => {
         const failures = [];
+        const isAsset = request => ['stylesheet', 'script', 'image', 'font'].includes(request.resourceType());
         page.on('pageerror', error => failures.push(error.message));
         page.on('response', response => {
-            if (response.status() >= 400 && /\.(css|js|webp|png|woff2?)(\?|$)/.test(response.url())) failures.push(`Asset ${response.status()}: ${response.url()}`);
+            if (response.status() >= 400 && isAsset(response.request())) failures.push(`Asset ${response.status()}: ${response.url()}`);
+        });
+        page.on('requestfailed', request => {
+            const reason = request.failure()?.errorText || 'unknown error';
+            // Browsers report cancelled requests during navigation and other interruptions.
+            if (isAsset(request) && !/^(net::ERR_ABORTED|NS_BINDING_ABORTED|cancelled)$/i.test(reason)) {
+                failures.push(`Asset request failed (${reason}): ${request.url()}`);
+            }
         });
         await use(page);
         expect(failures, 'Browser exceptions and failed assets').toEqual([]);
