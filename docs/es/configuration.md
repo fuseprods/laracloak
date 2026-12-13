@@ -30,7 +30,15 @@ Los controladores predeterminados de sesiones, caché y colas utilizan la base d
 
 ## Apariencia del usuario
 
-Cada usuario autenticado puede abrir **Mi perfil**, elegir **Oscuro**, **Claro** o **Glass**, previsualizarlo y pulsar **Guardar tema**. La elección se guarda para ese usuario, no como ajuste global de administración. Desde el mismo perfil también puede cambiar su idioma.
+En **Mi Perfil**, elige **Oscuro**, **Claro** o **Cristal**, comprueba la vista previa y pulsa **Guardar Tema**. La elección solo afecta a tu cuenta.
+
+## Actualizar tu cuenta
+
+En **Mi Perfil**, puedes cambiar el nombre o el idioma y pulsar **Guardar Cuenta** sin introducir ninguna contraseña. Para cambiar el correo o la contraseña, introduce primero tu **Contraseña actual**. Si cambias la contraseña, escribe también la nueva dos veces.
+
+Si falla la confirmación, no se guarda ningún cambio. Vuelve a escribir las contraseñas antes de guardar. Tras cinco intentos fallidos, espera un minuto. Puedes seguir actualizando el nombre o el idioma si mantienes el correo original y dejas vacíos los campos de contraseña.
+
+Los administradores también deben confirmar su contraseña actual al cambiar su propio correo o contraseña desde **Usuarios**. Pueden seguir restableciendo la contraseña de otra persona sin conocerla.
 
 ## Sesiones tras cambiar la contraseña
 

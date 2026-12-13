@@ -50,12 +50,16 @@
                 @enderror
             </div>
 
+            @if (auth()->user()->is($user))
+                <x-current-password />
+            @endif
+
             <div style="margin: 2rem 0; border-top: 1px solid var(--border); padding-top: 2rem;">
                 <h3 style="margin-bottom: 1rem; font-size: 1.1rem;">{{ __('Change Password (Optional)') }}</h3>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
                     <div class="form-group">
                         <label for="password">{{ __('New Password') }}</label>
-                        <input type="password" id="password" name="password"
+                        <input type="password" id="password" name="password" autocomplete="new-password"
                             placeholder="{{ __('Leave blank to keep current') }}">
                         @error('password')
                             <div style="color: var(--danger); font-size: 0.875rem; margin-top: 0.5rem;">{{ $message }}</div>
@@ -64,7 +68,7 @@
 
                     <div class="form-group">
                         <label for="password_confirmation">{{ __('Confirm New Password') }}</label>
-                        <input type="password" id="password_confirmation" name="password_confirmation">
+                        <input type="password" id="password_confirmation" name="password_confirmation" autocomplete="new-password">
                     </div>
                 </div>
             </div>

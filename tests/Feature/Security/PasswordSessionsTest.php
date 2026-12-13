@@ -40,6 +40,7 @@ class PasswordSessionsTest extends TestCase
 
         $this->useSession($current);
         $response = $this->put('/profile', $user->only('name', 'email') + [
+            'current_password' => 'password',
             'locale' => 'en', 'password' => 'new-fixture-pass', 'password_confirmation' => 'new-fixture-pass',
         ])->assertRedirect(route('profile.show'));
         $renewed = $response->getCookie(config('session.cookie'))->getValue();
@@ -133,6 +134,7 @@ class PasswordSessionsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $this->useSession($this->signIn($admin));
         $this->put(route('panel.users.update', $admin), $admin->only('name', 'email', 'role') + [
+            'current_password' => 'password',
             'password' => 'reset-fixture-pass', 'password_confirmation' => 'reset-fixture-pass',
         ])->assertRedirect(route('login'));
         $this->assertGuest();
