@@ -527,6 +527,7 @@
     "Unsupported page type.": "Este tipo de página no es compatible.",
     ":count item": ":count elemento",
     ":count stars": "{1} :count estrella|[0,*] :count estrellas",
+    "Choose a rating from 1 to 5 stars.": "Elige una valoración de 1 a 5 estrellas.",
     "Pagination Navigation": "Navegación por páginas",
     "Showing": "Mostrando",
     "to": "a",

@@ -66,8 +66,10 @@ The "UI Configuration" field defines how the form is rendered.
 | `label` | Text the user will see above the field. |
 | `type` | The visual editor offers `text`, `textarea`, `select`, `file`, `rating`, `number`, `email` and `date`. |
 | `placeholder` | Help text inside the field. |
-| `required` | `true` or `false`. The server checks every required field. The browser may still let you submit an empty required rating. |
+| `required` | `true` or `false`. The server checks every required field. |
 | `options` | For `select`, use strings or objects with `value` and `label`. The submitted value must match a configured string or the object's `value`. |
+
+To rate an item, select a star or press Tab to focus the group and use the arrow keys to choose a value. If you skip a required rating, the browser prompts you to select 1 to 5 stars before sending the form. You can leave optional ratings blank. Existing forms use these checks without needing to be saved again.
 
 ## Submission checks
 

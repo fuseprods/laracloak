@@ -111,6 +111,62 @@ test('published form blocks active content and dangerous attachment extensions',
     await submit();
 });
 
+test('required ratings block submission, accept keyboard input and reset after success', async ({ page }) => {
+    await login(page, 'admin', 'es');
+    await page.goto('/front/fixture-ratings');
+    const submit = page.locator('#submit-btn');
+    const hint = 'Elige una valoración de 1 a 5 estrellas.';
+    const submissions = [];
+    page.on('request', request => {
+        if (request.url().endsWith('/front/fixture-ratings/action')) submissions.push(request.postDataJSON());
+    });
+
+    await expect(page.getByText(hint)).toBeHidden();
+    await submit.click();
+    await expect(page.getByText(hint)).toBeVisible();
+    const quality = page.getByRole('group', { name: 'Quality' });
+    const first = quality.getByRole('radio', { name: '1 estrella' });
+    await expect(first).toBeFocused();
+    await expect(first).toHaveAccessibleDescription(hint);
+    expect(submissions).toEqual([]);
+
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowRight');
+    const second = quality.getByRole('radio', { name: '2 estrellas' });
+    await expect(second).toBeChecked();
+    await expect(page.getByText(hint)).toBeHidden();
+    await submit.click();
+    const lot = page.locator('[name=lot]');
+    await expect(lot).toBeFocused();
+    expect(submissions).toEqual([]);
+    await lot.fill('A');
+    await submit.click();
+    await expect(page.locator('#form-success')).toBeVisible();
+    expect(submissions).toEqual([{ quality: '2', lot: 'A' }]);
+    await expect(second).not.toBeChecked();
+    await expect(page.getByText(hint)).toBeHidden();
+});
+
+test('optional stars remain selected while correcting a required rating', async ({ page }) => {
+    await login(page, 'admin');
+    await page.goto('/front/fixture-ratings');
+    await page.setViewportSize({ width: 320, height: 800 });
+    const optional = page.getByRole('group', { name: 'Service' }).getByRole('radio', { name: '5 stars' });
+    const target = await optional.boundingBox();
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(24);
+    await page.locator('[name=lot]').fill('B');
+    await optional.click();
+    await page.locator('#submit-btn').click();
+    await expect(page.getByText('Choose a rating from 1 to 5 stars.')).toBeVisible();
+    await noOverflow(page);
+    await expect(optional).toBeChecked();
+    await page.getByRole('group', { name: 'Quality' }).getByRole('radio', { name: '1 star' }).click();
+    const sent = page.waitForRequest('**/front/fixture-ratings/action');
+    await page.locator('#submit-btn').click();
+    expect((await sent).postDataJSON()).toEqual({ quality: '1', service: '5', lot: 'B' });
+    await expect(page.locator('#form-success')).toBeVisible();
+});
+
 test('published form rejects invalid choices and accepts a corrected multipart submission', async ({ page }) => {
     await login(page, 'user', 'es');
     await page.goto('/front/fixture-form');

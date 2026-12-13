@@ -59,6 +59,14 @@ class FormHandler {
     }
 
     attachEvents() {
+        // Keep native validation, but let the localized rating hint replace the browser popup.
+        this.form.addEventListener('invalid', (event) => {
+            const first = this.form.querySelector('input:invalid, select:invalid, textarea:invalid');
+            if (!first?.matches('.star-rating input[required]')) return;
+            event.preventDefault();
+            if (event.target === first) first.focus();
+        }, true);
+
         this.form.addEventListener('submit', async (e) => {
             e.preventDefault();
 
