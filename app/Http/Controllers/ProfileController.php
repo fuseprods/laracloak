@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class ProfileController extends Controller
@@ -37,11 +36,14 @@ class ProfileController extends Controller
         $user->email = $validated['email'];
         $user->locale = $validated['locale'];
 
-        if (!empty($validated['password'])) {
-            $user->password = Hash::make($validated['password']);
+        if ($request->filled('password')) {
+            $user->replacePassword($validated['password']);
         }
 
         $user->save();
+        if ($request->filled('password')) {
+            $request->session()->regenerate(true);
+        }
 
         return redirect()->route('profile.show')->with('success', __('Profile updated successfully.'));
     }

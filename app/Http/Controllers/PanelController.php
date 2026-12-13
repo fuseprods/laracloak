@@ -128,12 +128,20 @@ class PanelController extends Controller
         $user->role = $validated['role'];
 
         if ($request->filled('password')) {
-            $user->password = Hash::make($validated['password']);
+            $user->replacePassword($validated['password']);
         }
 
         $user->save();
 
         $this->logAction('user_updated', 'User', $user->id, $oldValues, $user->only(['name', 'email', 'role']));
+
+        if ($request->filled('password') && $request->user()->is($user)) {
+            auth()->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login');
+        }
 
         return redirect()->route('panel.users')->with('success', __('User updated successfully.'));
     }

@@ -32,6 +32,12 @@ Los controladores predeterminados de sesiones, caché y colas utilizan la base d
 
 Cada usuario autenticado puede abrir **Mi perfil**, elegir **Oscuro**, **Claro** o **Glass**, previsualizarlo y pulsar **Guardar tema**. La elección se guarda para ese usuario, no como ajuste global de administración. Desde el mismo perfil también puede cambiar su idioma.
 
+## Sesiones tras cambiar la contraseña
+
+Al cambiar la contraseña en **Mi Perfil**, solo mantienes abierta la sesión actual. La opción **Recuérdame** deja de tener efecto en todos los dispositivos. Si un administrador restablece tu contraseña, vuelve a iniciar sesión en todos los dispositivos.
+
+Tras una actualización, es posible que tengas que volver a iniciar sesión si no se puede verificar una sesión antigua.
+
 ## Conexiones upstream
 
 Las URL de destino y los valores de credenciales guardados se cifran con la clave de la aplicación. Consulta la [guía del proxy](./upstream_proxy.md) para configurar la seguridad de las conexiones y las redes privadas.

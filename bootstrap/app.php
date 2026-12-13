@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(append: [
+            \App\Http\Middleware\VerifyPasswordSession::class,
             \App\Http\Middleware\SetUserLocale::class,
         ]);
     })
