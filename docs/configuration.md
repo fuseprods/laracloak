@@ -32,6 +32,12 @@ The default session, cache and queue drivers use the database. Run migrations af
 
 Each authenticated user can open **My Profile**, select **Dark**, **Light** or **Glass**, preview the result and choose **Save Theme**. The choice is saved for that user, not as a global administrative setting. The same profile lets the user update their language.
 
+## Sessions after a password change
+
+When you change your password in **My Profile**, only your current session stays signed in. Previous **Remember me** selections expire. If an administrator resets your password, sign in again on every device.
+
+After an upgrade, older sessions that cannot be verified may also require a fresh sign-in.
+
 ## Upstream connections
 
 Saved destination URLs and credential values are encrypted with the application key. See the [upstream proxy guide](./upstream_proxy.md) for connection security and private-network configuration.
