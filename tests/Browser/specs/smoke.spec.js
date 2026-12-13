@@ -83,9 +83,58 @@ test('published form submits through the Laravel proxy using a deterministic ups
     await login(page, 'user');
     await page.goto('/front/fixture-form');
     await page.locator('[name=lot]').fill('LOT-128');
-    await page.locator('[name=notes]').fill('<script>fictional text</script>');
+    await page.locator('[name=notes]').fill('<strong>One</strong> &amp; two');
+    const sent = page.waitForRequest('**/front/fixture-form/action');
     await page.locator('#submit-btn').click();
-    await expect(page.locator('#form-success')).toHaveText('Inspection received.');
+    expect((await sent).postDataJSON()).not.toHaveProperty('attachment');
+    await expect(page.locator('#form-success')).toHaveText('One & two');
+    await expect(page.locator('#form-success strong')).toHaveCount(0);
+});
+
+test('published form blocks active content and dangerous attachment extensions', async ({ page }) => {
+    await login(page, 'user');
+    await page.goto('/front/fixture-form');
+    await page.locator('[name=lot]').fill('LOT-128');
+    await page.locator('[name=notes]').fill('<script>fictional text</script>');
+    const submit = async () => {
+        const rejected = page.waitForResponse('**/front/fixture-form/action');
+        await page.locator('#submit-btn').click();
+        expect((await rejected).status()).toBe(422);
+        await expect(page.getByRole('alert')).toContainText('Review the fields and attachments.');
+        await expect(page.locator('#form-success')).toBeHidden();
+    };
+    await submit();
+    await page.locator('[name=notes]').fill('Plain text');
+    await page.locator('[name=attachment]').setInputFiles({
+        name: 'blocked.PhP', mimeType: 'text/plain', buffer: Buffer.from('Fixture'),
+    });
+    await submit();
+});
+
+test('published form rejects invalid choices and accepts a corrected multipart submission', async ({ page }) => {
+    await login(page, 'user', 'es');
+    await page.goto('/front/fixture-form');
+    await page.locator('[name=lot]').fill('LOT-128');
+    const attachment = page.locator('[name=attachment]');
+    expect(await attachment.getAttribute('accept')).toBeNull();
+    await expect(page.getByText('Hasta 5 MiB por archivo. Se bloquean las extensiones peligrosas.')).toBeVisible();
+    const filename = 'ACME_Área 02 [v2.1].CSV';
+    await attachment.setInputFiles({
+        name: filename, mimeType: 'text/csv', buffer: Buffer.from('Fixture'),
+    });
+    const select = page.locator('[name=priority]');
+    await select.evaluate(element => element.add(new Option('Unknown', 'unknown', true, true)));
+    const rejected = page.waitForResponse('**/front/fixture-form/action');
+    await page.locator('#submit-btn').click();
+    expect((await rejected).status()).toBe(422);
+    await expect(page.getByRole('alert')).toContainText('Revisa los campos y adjuntos.');
+    await expect(page.locator('[name=lot]')).toHaveValue('LOT-128');
+    await select.selectOption('Normal');
+    const sent = page.waitForRequest('**/front/fixture-form/action');
+    await page.locator('#submit-btn').click();
+    expect((await sent).headers()['content-type']).toContain('multipart/form-data');
+    await expect(page.locator('#form-success')).toHaveText(filename);
+    await expect(page.locator('#form-error')).toBeHidden();
 });
 
 test('search dialog centres, dismisses outside and with Escape, restores focus', async ({ page }) => {

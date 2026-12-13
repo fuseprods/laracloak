@@ -63,12 +63,30 @@ test('form editor retains visual changes through a JSON round trip', async ({ pa
     const json = page.locator('textarea[name=config]');
     const config = JSON.parse(await json.inputValue());
     expect(config.title).toBe('Inspection request updated');
-    expect(config.fields.filter(field => field.type !== 'break').map(field => field.name)).toEqual(['lot', 'notes', 'priority']);
+    expect(config.fields.filter(field => field.type !== 'break').map(field => field.name)).toEqual(['lot', 'notes', 'priority', 'attachment']);
     await json.fill(JSON.stringify({ ...config, description: 'Updated fictional description' }));
     await page.locator('[data-toggle-dashboard-json]').click();
     await expect(page.locator('#pb-description')).toHaveValue('Updated fictional description');
     await page.locator('[data-toggle-dashboard-json]').click();
     expect(JSON.parse(await json.inputValue()).fields).toEqual(config.fields);
+});
+
+test('editor handles an oversized diagnostic response and can retry', async ({ page }) => {
+    await openEditor(page, 'es');
+    const destination = page.locator('[name=destination_url]');
+    const original = await destination.inputValue();
+    const testConnection = page.locator('[data-test-connection]');
+    const status = page.locator('[data-test-status]');
+    const schema = page.locator('.pb-schema-toggle[data-path="qc"]');
+    await expect(schema).toBeVisible();
+    await destination.fill('https://service.example.test/oversize');
+    await testConnection.click();
+    await expect(status).toHaveText('La prueba de conexión ha fallado.');
+    await expect(schema).toHaveCount(0);
+    await destination.fill(original);
+    await testConnection.click();
+    await expect(status).toContainText('HTTP 200');
+    await expect(schema).toBeVisible();
 });
 
 test('form editor saves a changed title and restores the fixture', async ({ page }) => {

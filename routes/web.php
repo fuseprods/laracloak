@@ -13,6 +13,7 @@ use App\Http\Controllers\CategoriesController;
 use App\Http\Controllers\ThemeController;
 use App\Http\Controllers\FormsController;
 use App\Http\Controllers\DashboardsController;
+use App\Http\Middleware\LimitUpstreamRequests;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -64,7 +65,8 @@ Route::middleware(['auth'])->prefix('panel')->name('panel.')->group(function () 
         Route::resource('credentials', CredentialsController::class)->except('show');
         Route::patch('/credentials/{credential}/status', [CredentialsController::class, 'setStatus'])
             ->name('credentials.status');
-        Route::post('/pages/test', [PagesController::class, 'testUpstream'])->name('pages.test');
+        Route::post('/pages/test', [PagesController::class, 'testUpstream'])
+            ->middleware(LimitUpstreamRequests::class)->name('pages.test');
         Route::resource('forms', FormsController::class);
         Route::resource('dashboards', DashboardsController::class);
     });
@@ -85,6 +87,7 @@ Route::prefix('assets')->name('assets.')->group(function () {
 
 Route::middleware(['auth'])->prefix('front')->group(function () {
     Route::get('/{slug}', [FrontController::class, 'show'])->name('front.show');
-    Route::post('/{slug}/action', [FrontController::class, 'proxy'])->name('front.proxy');
+    Route::post('/{slug}/action', [FrontController::class, 'proxy'])
+        ->middleware(LimitUpstreamRequests::class)->name('front.proxy');
     Route::post('/theme/update', [ThemeController::class, 'update'])->name('theme.update');
 });

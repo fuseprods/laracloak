@@ -43,7 +43,7 @@
     <form id="dynamic-form" data-slug="{{ $slug }}" data-endpoint="{{ route('front.proxy', $slug) }}"
         data-download-label="{{ __('Download File') }}" data-response-label="{{ __('Upstream response') }}"
         data-redirect-label="{{ __('Redirecting...') }}" data-error-label="{{ __('An error occurred while communicating with the service.') }}">
-        <div id="form-error" class="alert alert-error" style="display: none;"></div>
+        <div id="form-error" class="alert alert-error" role="alert" style="display: none;"></div>
         <div id="form-success" class="alert alert-success" style="display: none;"></div>
 
         @foreach($rows as $row)
@@ -81,8 +81,9 @@
 
                             @elseif($type === 'file')
                                 <div class="file-input-wrapper">
-                                    <input type="file" name="{{ $field['name'] }}" class="form-control" @if(!empty($field['required'])) required @endif>
-                                    <small class="text-muted">{{ __('Max size: 5MB') }}</small>
+                                    <input type="file" name="{{ $field['name'] }}" class="form-control"
+                                        @if(!empty($field['required'])) required @endif>
+                                    <small class="text-muted">{{ __('Up to 5 MiB per file. Dangerous extensions are blocked.') }}</small>
                                 </div>
 
                             @elseif($type === 'rating')

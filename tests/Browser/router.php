@@ -19,7 +19,12 @@ Http::fake([
     'https://service.example.test/dashboard*' => Http::response([
         'qc' => ['total' => 128, 'empty' => [], 'series' => [['name' => 'Monday', 'value' => 28], ['name' => 'Tuesday', 'value' => 42]]],
     ]),
-    'https://service.example.test/form*' => Http::response(['message' => 'Inspection received.']),
+    'https://service.example.test/form*' => static fn ($request) => Http::response([
+        'message' => $request->isMultipart()
+            ? collect($request->data())->firstWhere('name', 'attachment')['filename'] ?? 'Inspection received.'
+            : ($request['notes'] ?? 'Inspection received.'),
+    ]),
+    'https://service.example.test/oversize' => Http::response('fixture', 200, ['Content-Length' => '5242881']),
 ]);
 $app->instance(UpstreamDns::class, new class extends UpstreamDns
 {

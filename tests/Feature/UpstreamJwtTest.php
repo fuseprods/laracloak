@@ -37,7 +37,7 @@ class UpstreamJwtTest extends TestCase
         ]);
 
         $service = app(UpstreamService::class);
-        $service->call('https://example.com/api/resource', 'GET', [], $credential);
+        $service->call('https://example.com/api/resource', 'GET', credential: $credential);
 
         Http::assertSent(function ($request) use ($secret) {
             if (!$request->hasHeader('Authorization')) {
@@ -76,7 +76,7 @@ class UpstreamJwtTest extends TestCase
         ]);
 
         $service = app(UpstreamService::class);
-        $service->call('https://example.com/api/resource', 'GET', [], $credential);
+        $service->call('https://example.com/api/resource', 'GET', credential: $credential);
 
         Http::assertSent(function ($request) use ($staticToken) {
             return $request->hasHeader('Authorization', 'Bearer ' . $staticToken);

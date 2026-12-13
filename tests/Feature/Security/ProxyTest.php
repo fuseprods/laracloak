@@ -122,6 +122,7 @@ class ProxyTest extends TestCase
         $user = User::factory()->create(['role' => 'user']);
         $page = Page::create([
             'slug' => 'data-page',
+            'config' => ['fields' => [['type' => 'text', 'name' => 'foo']]],
             'destination_url' => 'https://hidden-upstream.com/webhook/success',
             'type' => 'form',
             'upstream_method' => 'POST',

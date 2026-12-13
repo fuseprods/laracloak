@@ -39,6 +39,7 @@ $configs = [
             ['type' => 'text', 'name' => 'lot', 'label' => 'Lot identifier', 'required' => true],
             ['type' => 'textarea', 'name' => 'notes', 'label' => 'Notes'],
             ['type' => 'select', 'name' => 'priority', 'label' => 'Priority', 'options' => ['Normal', 'Urgent']],
+            ['type' => 'file', 'name' => 'attachment', 'label' => 'Attachment'],
         ],
     ],
 ];
