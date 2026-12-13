@@ -2,9 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Http\Requests\UpdateAccountRequest;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
 
 class ProfileController extends Controller
 {
@@ -21,16 +20,10 @@ class ProfileController extends Controller
     /**
      * Update the user's profile information.
      */
-    public function update(Request $request)
+    public function update(UpdateAccountRequest $request)
     {
-        $user = Auth::user();
-
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
-            'locale' => ['required', 'string', 'in:en,es'],
-            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
-        ]);
+        $user = $request->user();
+        $validated = $request->validated();
 
         $user->name = $validated['name'];
         $user->email = $validated['email'];

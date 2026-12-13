@@ -40,6 +40,8 @@
                 @enderror
             </div>
 
+            <x-current-password />
+
             <div class="form-section">
                 <h4 class="card-subtitle">{{ __('Change Password (Optional)') }}</h4>
                 <div class="form-row">
@@ -52,7 +54,7 @@
                     </div>
                     <div class="form-group">
                         <label for="password_confirmation">{{ __('Confirm New Password') }}</label>
-                        <input type="password" id="password_confirmation" name="password_confirmation">
+                        <input type="password" id="password_confirmation" name="password_confirmation" autocomplete="new-password">
                     </div>
                 </div>
             </div>

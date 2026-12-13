@@ -30,7 +30,15 @@ The default session, cache and queue drivers use the database. Run migrations af
 
 ## User appearance
 
-Each authenticated user can open **My Profile**, select **Dark**, **Light** or **Glass**, preview the result and choose **Save Theme**. The choice is saved for that user, not as a global administrative setting. The same profile lets the user update their language.
+In **My Profile**, select **Dark**, **Light** or **Glass**, preview the result and choose **Save Theme**. This changes only your own theme.
+
+## Updating your account
+
+In **My Profile**, you can change your name or language and select **Save Account** without entering a password. To change your email or password, enter your **Current Password** first. For a password change, also enter the new password twice.
+
+If confirmation fails, none of the changes are saved. Enter the passwords again before retrying. After five failed attempts, wait one minute. You can still update your name or language if you leave your email unchanged and the password fields empty.
+
+Administrators must also confirm their current password when changing their own email or password under **Users**. They can still reset another user's password without knowing it.
 
 ## Sessions after a password change
 

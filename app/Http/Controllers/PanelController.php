@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdateAccountRequest;
 use App\Models\User;
 use App\Models\Page;
 use App\Models\AuditLog;
@@ -112,14 +113,9 @@ class PanelController extends Controller
     /**
      * Update user details.
      */
-    public function updateUser(Request $request, User $user)
+    public function updateUser(UpdateAccountRequest $request, User $user)
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
-            'role' => ['required', Rule::in(['admin', 'editor', 'user'])],
-            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
-        ]);
+        $validated = $request->validated();
 
         $oldValues = $user->only(['name', 'email', 'role']);
 

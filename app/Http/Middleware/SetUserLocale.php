@@ -22,10 +22,13 @@ class SetUserLocale
             $lang = $request->query('lang');
             if (in_array($lang, ['en', 'es'])) {
                 $locale = $lang;
-                session(['locale' => $locale]);
+                // Account updates must validate before saving any preferences.
+                if (! $request->routeIs('profile.update', 'panel.users.update')) {
+                    session(['locale' => $locale]);
 
-                if (auth()->check()) {
-                    auth()->user()->update(['locale' => $locale]);
+                    if ($request->user()) {
+                        $request->user()->update(['locale' => $locale]);
+                    }
                 }
             }
         }
