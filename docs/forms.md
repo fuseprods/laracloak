@@ -62,12 +62,39 @@ The "UI Configuration" field defines how the form is rendered.
 
 | Property | Description |
 | :--- | :--- |
-| `name` | The field ID that will be sent to the upstream (ex: `email`). |
+| `name` | Use a unique name such as `user_email`. Use letters, digits, underscores or hyphens. Names cannot consist entirely of digits. Dots work as literal characters in JSON, but PHP replaces them with underscores in multipart forms. |
 | `label` | Text the user will see above the field. |
 | `type` | The visual editor offers `text`, `textarea`, `select`, `file`, `rating`, `number`, `email` and `date`. |
 | `placeholder` | Help text inside the field. |
-| `required` | `true` or `false`. Most fields use native browser validation; test rating fields separately, since their required validation is not currently applied. |
-| `options` | (Only for `select`) Strings or objects with `value` and `label`. |
+| `required` | `true` or `false`. The server checks every required field. The browser may still let you submit an empty required rating. |
+| `options` | For `select`, use strings or objects with `value` and `label`. The submitted value must match a configured string or the object's `value`. |
+
+## Submission checks
+
+Laracloak checks submissions before contacting the service. It returns **HTTP 422** for invalid data, including undeclared fields, arrays or nested objects. The layout entries `break` and `none` accept no input. Laracloak never forwards the reserved controls `_token` and `_method`.
+
+| Field | Accepted input |
+| --- | --- |
+| `text`, `textarea` | UTF-8 text. Only `textarea` accepts multiple lines. |
+| `email` | A valid email address |
+| `date` | A valid date in `YYYY-MM-DD` format |
+| `number` | A finite number |
+| `rating` | A whole number from 1 to 5 |
+| `file` | One file up to **5 MiB** (5,242,880 bytes) per field. Uploads require POST. PHP or the web server may impose a lower limit. |
+
+When no file is selected, the browser sends JSON without attachments. If you maintain an older form or a custom client, check the saved field names, types and option values. Remove extra parameters and omit empty file fields from JSON. See [Upstream proxy](./upstream_proxy.md) for request and response limits.
+
+### What reaches the service
+
+Laracloak rebuilds each submission from the saved fields. Each string is limited to 64 KiB. For text and text areas, basic formatting becomes plain text. For example, `<strong>One</strong> &amp; two` becomes `One & two`. Links retain their visible text. Laracloak discards attributes, normalizes line endings and preserves ordinary punctuation in names such as `O'Neil`. Active elements, unsupported markup, hidden controls and template delimiters such as double braces cause the entire submission to fail. If you see a validation error, correct the values and retry.
+
+All forms block dangerous extensions by default, including executable files, scripts, active web content and macro-enabled documents. The proxy checks each suffix regardless of case. For example, it rejects `report.PHP.txt` and accepts `report.v2.pdf`, `archive.tar.gz`, unknown extensions and names without an extension.
+
+The proxy preserves the original file name, including accents, case, version numbers and extensions. For example, `ACME_Área 02 [v2.1].CSV` reaches the service unchanged. The proxy streams the file as `application/octet-stream`.
+
+Use a file name of up to 255 bytes. Paths, control characters, reserved device names, URL escape sequences, leading or trailing spaces or dots, and characters such as double quotes are rejected with HTTP 422. The receiving service must handle duplicate names and choose a safe storage path.
+
+**Treat attachments as untrusted.** The proxy checks metadata and streams the bytes unchanged. It does not inspect, execute or scan the contents. A permitted extension does not prove that the file is safe. Keep uploads out of executable directories and apply the receiving service's security controls before processing them.
 
 ## Success Handlers (Page Properties)
 

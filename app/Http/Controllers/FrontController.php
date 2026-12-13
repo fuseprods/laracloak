@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 
 use App\Models\Page;
+use App\Services\PageSubmission;
 use App\Services\UpstreamService;
 use App\Services\UpstreamResponse;
 use Illuminate\Support\Facades\Gate;
@@ -36,11 +37,19 @@ class FrontController extends Controller
         // Authorization: Check view permission first
         Gate::authorize('view', $page);
 
+        $submission = PageSubmission::fromRequest($page, $request);
+        if ($submission === null) {
+            return response()->json([
+                'error' => __('Check the submitted fields and file sizes.'),
+                'code' => '422',
+            ], 422)->header('Cache-Control', 'private, no-store');
+        }
+
         try {
             $response = $this->upstream->call(
                 $page->destination_url,
                 $page->upstream_method,
-                $request->except('_token', '_method'),
+                $submission,
                 $page->credential
             );
 

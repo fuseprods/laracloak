@@ -225,7 +225,7 @@ class PagesController extends Controller
         $filters = array_map('trim', explode(',', $data['response_filters'] ?? ''));
 
         try {
-            $response = $upstream->call($data['destination_url'], $data['upstream_method'], [], $credential);
+            $response = $upstream->call($data['destination_url'], $data['upstream_method'], credential: $credential);
             $contentType = strtolower(trim(explode(';', $response->header('Content-Type'), 2)[0]));
             $json = $contentType === 'application/json' || str_ends_with($contentType, '+json');
 
@@ -240,7 +240,7 @@ class PagesController extends Controller
             return response()->json([
                 'ok' => false,
                 'message' => __('Connection test failed.'),
-            ], 422);
+            ], 422)->header('Cache-Control', 'private, no-store');
         }
     }
 

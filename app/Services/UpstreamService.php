@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Log;
 use Exception;
 use App\Models\Credential;
 use GuzzleHttp\Handler\CurlHandler;
+use GuzzleHttp\Psr7\LazyOpenStream;
 
 class UpstreamService
 {
@@ -17,13 +18,17 @@ class UpstreamService
      *
      * @param string $url Full destination URL
      * @param string $method HTTP Method (GET, POST)
-     * @param array $data Payload for the request
+     * @param PageSubmission|null $submission Validated page data, absent for diagnostics
      * @param Credential|null $credential Optional authentication credential
      * @return \Illuminate\Http\Client\Response
      * @throws Exception
      */
-    public function call(string $url, string $method = 'POST', array $data = [], ?Credential $credential = null): \Illuminate\Http\Client\Response
-    {
+    public function call(
+        string $url,
+        string $method = 'POST',
+        ?PageSubmission $submission = null,
+        ?Credential $credential = null,
+    ): \Illuminate\Http\Client\Response {
         $target = $this->destination->connection($url, $credential);
 
         try {
@@ -31,11 +36,14 @@ class UpstreamService
             $request = Http::withHeaders([
                 'User-Agent' => 'Laravel-Secure-Proxy',
                 'Accept' => '*/*', // Accept anything
-            ])->setHandler(new CurlHandler)
+            ])->setHandler(UpstreamBody::limit(new CurlHandler))
                 ->withoutRedirecting()
                 ->withOptions([
                     'verify' => true,
                     'proxy' => '',
+                    'on_headers' => UpstreamBody::checkLength(...),
+                    'progress' => static fn ($total, $received) => $total > UpstreamBody::MAX_BYTES
+                        || $received > UpstreamBody::MAX_BYTES,
                     'curl' => [
                         CURLOPT_RESOLVE => $target['resolve'],
                         CURLOPT_FRESH_CONNECT => true,
@@ -81,16 +89,14 @@ class UpstreamService
                 }
             }
 
-            // 4b. Detect and Attach Files
-            foreach ($data as $key => $value) {
-                if ($value instanceof \Illuminate\Http\UploadedFile) {
-                    $request->attach(
-                        $key,
-                        fopen($value->getRealPath(), 'r'),
-                        $value->getClientOriginalName()
-                    );
-                    unset($data[$key]);
-                }
+            // The transport streams attachments without parsing them or trusting client MIME headers.
+            $data = $submission->fields ?? [];
+            foreach ($submission->files ?? [] as $key => $file) {
+                $request->attach($key, new LazyOpenStream($file['path'], 'rb'), $file['name'], [
+                    // Both parameters are validated. Guzzle otherwise substitutes the temp name for "0".
+                    'Content-Disposition' => sprintf('form-data; name="%s"; filename="%s"', $key, $file['name']),
+                    'Content-Type' => 'application/octet-stream',
+                ]);
             }
 
             // 5. Execute
@@ -100,7 +106,14 @@ class UpstreamService
                 default => throw new Exception("Method not allowed"),
             };
 
-            // 6. Handle Upstream Errors
+            // Require a bounded body before any caller reads or parses it.
+            $message = $response->toPsrResponse();
+            UpstreamBody::checkLength($message);
+            $size = $message->getBody()->getSize();
+            if ($size === null || $size > UpstreamBody::MAX_BYTES) {
+                throw new \LengthException('Invalid upstream response size');
+            }
+
             if (! $response->successful()) {
                 Log::error('Upstream Error', [
                     'status' => $response->status(),

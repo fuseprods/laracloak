@@ -80,7 +80,11 @@ class FormHandler {
 
             // Gather Data
             const formData = new FormData(this.form);
-            const hasFiles = Array.from(this.form.querySelectorAll('input[type="file"]')).some(input => input.files.length > 0);
+            let hasFiles = false;
+            for (const input of this.form.querySelectorAll('input[type="file"]')) {
+                if (input.files.length) hasFiles = true;
+                else formData.delete(input.name);
+            }
 
             const data = hasFiles ? formData : Object.fromEntries(formData.entries());
 
