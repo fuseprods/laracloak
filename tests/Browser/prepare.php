@@ -57,6 +57,18 @@ foreach ($configs as $type => $config) {
         ]);
     }
 }
+Page::create([
+    'slug' => 'fixture-ratings', 'destination_url' => 'https://service.example.test/form',
+    'upstream_method' => 'POST', 'type' => 'form', 'is_published' => true,
+    'config' => [
+        'title' => 'Inspection ratings',
+        'fields' => [
+            ['type' => 'rating', 'name' => 'quality', 'label' => 'Quality', 'required' => true],
+            ['type' => 'rating', 'name' => 'service', 'label' => 'Service', 'required' => false],
+            ['type' => 'text', 'name' => 'lot', 'label' => 'Lot', 'required' => true],
+        ],
+    ],
+]);
 $persistenceForm = Page::create([
     'slug' => 'fixture-form-persistence', 'destination_url' => 'https://service.example.test/form',
     'upstream_method' => 'POST', 'type' => 'form', 'config' => $configs['form'],

@@ -57,6 +57,29 @@
 
                     @if($type === 'none')
                         <div class="form-group-placeholder"></div>
+                    @elseif($type === 'rating')
+                        @php $required = !empty($field['required']); @endphp
+                        <fieldset class="form-group rating-field">
+                            <legend class="form-label">
+                                {{ ($field['label'] ?? '') ?: $field['name'] }}
+                                @if($required) <span class="text-danger" aria-hidden="true">*</span> @endif
+                            </legend>
+                            @if($required)
+                                <small class="rating-hint text-danger" id="rating-hint-{{ $field['name'] }}">
+                                    {{ __('Choose a rating from 1 to 5 stars.') }}
+                                </small>
+                            @endif
+                            <div class="star-rating">
+                                @for($i = 1; $i <= 5; $i++)
+                                    @php $stars = trans_choice(':count stars', $i); @endphp
+                                    <label title="{{ $stars }}">
+                                        <input type="radio" name="{{ $field['name'] }}" value="{{ $i }}" aria-label="{{ $stars }}"
+                                            @if($required) required aria-describedby="rating-hint-{{ $field['name'] }}" @endif>
+                                        <span aria-hidden="true"></span>
+                                    </label>
+                                @endfor
+                            </div>
+                        </fieldset>
                     @else
                         <div class="form-group">
                             <label class="form-label">
@@ -86,15 +109,6 @@
                                     <small class="text-muted">{{ __('Up to 5 MiB per file. Dangerous extensions are blocked.') }}</small>
                                 </div>
 
-                            @elseif($type === 'rating')
-                                <div class="star-rating">
-                                    @for($i = 5; $i >= 1; $i--)
-                                        <input type="radio" id="star{{ $i }}-{{ $field['name'] }}" name="{{ $field['name'] }}" value="{{ $i }}"
-                                            {{ !empty($field['required']) && $i == 0 ? 'required' : '' }} />
-                                        <label for="star{{ $i }}-{{ $field['name'] }}" title="{{ trans_choice(':count stars', $i) }}">★</label>
-                                    @endfor
-                                </div>
-
                             @else
                                 <input type="{{ $type }}" name="{{ $field['name'] ?? '' }}" class="form-control"
                                     placeholder="{{ $field['placeholder'] ?? '' }}" @if(!empty($field['required'])) required @endif>
@@ -106,28 +120,57 @@
         @endforeach
 
         <style>
+            .rating-field {
+                border: 0;
+                min-width: 0;
+            }
+
             .star-rating {
                 display: flex;
-                flex-direction: row-reverse;
-                justify-content: flex-end;
-                gap: 0.25rem;
-                font-size: 1.5rem;
             }
 
-            .star-rating input {
-                display: none;
+            .rating-field .star-rating label {
+                position: relative;
+                width: 1.6em;
+                margin: 0;
+                font-size: 1.6rem;
+                line-height: 1.6;
+                font-weight: normal;
+                text-align: center;
+                color: var(--text-muted);
             }
 
-            .star-rating label {
-                color: var(--border);
+            .rating-field .star-rating input {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                opacity: 0;
                 cursor: pointer;
-                transition: color 0.2s;
             }
 
-            .star-rating label:hover,
-            .star-rating label:hover~label,
-            .star-rating input:checked~label {
+            .star-rating label:focus-within {
+                outline: 2px solid var(--accent);
+                border-radius: .2em;
+            }
+
+            .star-rating span::before {
+                content: '☆';
+            }
+
+            .star-rating label:has(input:checked, ~ label input:checked) span::before {
+                content: '★';
                 color: var(--warning);
+            }
+
+            @media (hover: hover) {
+                .star-rating label:is(:hover, :has(~ label:hover)) {
+                    color: var(--warning);
+                }
+            }
+
+            .rating-field:not(:has(input:user-invalid)) .rating-hint {
+                display: none;
             }
 
             .file-input-wrapper {

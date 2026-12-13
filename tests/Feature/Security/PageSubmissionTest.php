@@ -110,6 +110,25 @@ class PageSubmissionTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_an_optional_rating_cannot_satisfy_a_missing_required_rating(): void
+    {
+        $url = $this->publish([
+            ['name' => 'quality', 'type' => 'rating', 'required' => true],
+            ['name' => 'service', 'type' => 'rating', 'required' => false],
+        ]);
+        foreach ([[], ['quality' => null], ['quality' => ''], ['quality' => ' ']] as $input) {
+            $this->postJson($url, $input + ['service' => '5'])->assertUnprocessable();
+        }
+        $this->post($url, ['service' => '5'])->assertUnprocessable();
+        Http::assertNothingSent();
+
+        $this->postJson($url, ['quality' => '1'])->assertOk();
+        Http::assertSent(fn ($request) => $request->data() === ['quality' => '1']);
+        $this->postJson($url, ['quality' => '4', 'service' => '5'])->assertOk();
+        Http::assertSent(fn ($request) => $request->data() === ['quality' => '4', 'service' => '5']);
+        Http::assertSentCount(2);
+    }
+
     public function test_optional_rating_and_file_can_be_omitted_while_preserving_zero(): void
     {
         $url = $this->publish([

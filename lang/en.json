@@ -527,6 +527,7 @@
     "Unsupported page type.": "Unsupported page type.",
     ":count item": ":count item",
     ":count stars": "{1} :count star|[0,*] :count stars",
+    "Choose a rating from 1 to 5 stars.": "Choose a rating from 1 to 5 stars.",
     "Pagination Navigation": "Pagination Navigation",
     "Showing": "Showing",
     "to": "to",

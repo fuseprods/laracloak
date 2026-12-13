@@ -66,8 +66,10 @@ El campo "UI Configuration" define cómo se renderiza el formulario.
 | `label` | Texto que verá el usuario encima del campo. |
 | `type` | El editor visual ofrece `text`, `textarea`, `select`, `file`, `rating`, `number`, `email` y `date`. |
 | `placeholder` | Texto de ayuda dentro del campo. |
-| `required` | `true` o `false`. El servidor comprueba todos los campos obligatorios. El navegador aún puede permitir el envío de una valoración obligatoria vacía. |
+| `required` | `true` o `false`. El servidor comprueba todos los campos obligatorios. |
 | `options` | Para `select`, usa textos u objetos con `value` y `label`. El valor enviado debe coincidir con uno de los textos configurados o con el `value` del objeto. |
+
+Para valorar un elemento, selecciona una estrella o pulsa Tab para llegar al grupo y usa las flechas para elegir un valor. Si omites una valoración obligatoria, el navegador te pide que elijas de 1 a 5 estrellas antes de enviar el formulario. Puedes dejar las valoraciones opcionales en blanco. Los formularios existentes aplican estas comprobaciones sin necesidad de volver a guardarlos.
 
 ## Validación del envío
 
