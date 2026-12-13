@@ -61,6 +61,11 @@ class PasswordSessionsTest extends TestCase
         $target = User::factory()->create(['role' => 'editor']);
         $first = $this->signIn($target);
         $second = $this->signIn($target);
+        $this->assertNotSame($first, $second);
+        $this->useSession($second);
+        $this->withCredentials()->getJson('/profile')->assertOk();
+        $this->assertAuthenticatedAs($target);
+
         $admin = User::factory()->create(['role' => 'admin']);
         $operator = $this->signIn($admin);
 
@@ -72,7 +77,7 @@ class PasswordSessionsTest extends TestCase
         $this->useSession($first);
         $this->get('/panel')->assertRedirect(route('login'));
         $this->useSession($second);
-        $this->getJson('/profile')->assertUnauthorized();
+        $this->withCredentials()->getJson('/profile')->assertUnauthorized();
         $this->useSession($operator);
         $this->get('/panel')->assertOk();
         $this->assertAuthenticatedAs($admin);
