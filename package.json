@@ -19,7 +19,7 @@
         "test:browser:local": "php scripts/test-browser-local.php --project=chromium --grep-invert @visual"
     },
     "devDependencies": {
-        "@playwright/test": "1.65.1",
+        "@playwright/test": "1.65.2",
         "@tailwindcss/vite": "4.3.5",
         "axios": "1.22.0",
         "concurrently": "10.0.7",
