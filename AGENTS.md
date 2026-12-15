@@ -2,6 +2,7 @@
 
 Laracloak renders forms and dashboards in Blade and proxies authenticated requests to configured automation services.
 
+- Prefer Laravel's native commands, APIs and conventions whenever they cover the task. Use a custom implementation only when Laravel cannot meet the requirement or the user explicitly requests a different approach. Explain the exception and verify compatibility with the locked framework version so upgrades and audits remain straightforward.
 - Start at `routes/web.php` for staff and frontend routes. `PagePolicy` and polymorphic page and category permissions determine access. Forms and dashboards share the `Page` model.
 - `UpstreamService` owns outbound HTTP and credentials. Keep upstream URLs, secrets, raw errors and payloads out of logs, fixtures and user-facing errors. Use deterministic DNS and HTTP fakes for tests.
 - `resources/js/front.js` and `resources/js/dashboard-widgets.js` handle form responses and dashboard widgets. Treat upstream values as data and render text with DOM APIs. Exercise both frontend rendering and the normal Laravel routes when changing the response contract.

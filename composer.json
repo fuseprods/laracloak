@@ -36,10 +36,12 @@
     },
     "scripts": {
         "setup": [
-            "composer install",
-            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
-            "@php artisan key:generate",
-            "@php artisan migrate --force",
+            "@php -r \"if (array_filter(['.env', '.env.local', 'storage/installed.lock', 'storage/app/private/install.key', 'bootstrap/cache/config.php'], 'file_exists') || is_link('.env')) { fwrite(STDERR, 'Existing installation detected. Preserve .env and run composer install instead.'.PHP_EOL); exit(1); }\"",
+            "@php -r \"if (preg_grep('/^(APP_KEY|APP_PREVIOUS_KEYS|APP_CONFIG_CACHE|DB_.*)$/i', array_keys(getenv())) || !in_array(getenv('APP_ENV'), [false, '', 'local'], true)) { fwrite(STDERR, 'External configuration detected. Setup requires a fresh local checkout.'.PHP_EOL); exit(1); }\"",
+            "@php -r \"if (array_values(preg_grep('/^\\s*(?:export\\s+)?APP_KEY\\s*=/', file('.env.example', FILE_IGNORE_NEW_LINES))) !== ['APP_KEY=']) { fwrite(STDERR, 'Expected one empty APP_KEY in .env.example.'.PHP_EOL); exit(1); }\"",
+            "@composer install",
+            "@php -r \"umask(0077); if (stream_copy_to_stream(fopen('.env.example', 'rb'), fopen('.env', 'xb')) !== filesize('.env.example')) { exit(1); }\"",
+            "@php artisan key:generate --no-interaction",
             "npm ci",
             "npm run build"
         ],
