@@ -11,23 +11,21 @@ Laracloak ofrece formularios y dashboards autenticados conectados a servicios de
 
 ## Instalación desde la línea de comandos
 
-1. Clona el repositorio e instala las dependencias desde los lockfiles:
+1. Para una **instalación local nueva**, clona el repositorio y ejecuta la preparación inicial.
 
    ```sh
    git clone https://github.com/fuseprods/laracloak.git laracloak
    cd laracloak
-   composer install
-   npm ci
-   npm run build
+   composer setup
    ```
 
-2. Copia `.env.example` a `.env` (`cp .env.example .env` en sistemas tipo Unix; `Copy-Item .env.example .env` en PowerShell). Configura los valores de base de datos indicados en [Configuración](./configuration.md). Genera la clave de cifrado para esta instalación nueva:
+   Composer comprueba el entorno, instala las dependencias de PHP fijadas en el archivo de bloqueo y crea `.env` a partir de `.env.example` solo si el archivo de destino sigue sin existir. Después ejecuta `php artisan key:generate`, instala las dependencias de npm y compila el frontend. El comando no comprueba la base de datos ni ejecuta migraciones ni crea un administrador.
 
-   ```sh
-   php artisan key:generate
-   ```
+   Evita editar o sustituir `.env` durante la instalación. Si otra herramienta restaura un archivo anterior entre la creación y la generación de la clave, Artisan podría sobrescribir su clave.
 
-3. Antes de la primera carga de datos, define `INITIAL_ADMIN_EMAIL` y una contraseña única de 16–72 bytes en `INITIAL_ADMIN_PASSWORD` dentro de `.env`. Ejecuta las migraciones y carga los datos iniciales:
+2. Configura en `.env` una base de datos MySQL o MariaDB **vacía** y exclusiva para esta instalación siguiendo la guía de [Configuración](./configuration.md). Comprueba el servidor y el nombre de la base antes de continuar. Guarda una copia de la clave generada con acceso restringido.
+
+3. Define `INITIAL_ADMIN_EMAIL` y una contraseña única de 16–72 bytes en `INITIAL_ADMIN_PASSWORD` dentro de `.env`. Tras confirmar que la base de destino está vacía, ejecuta las migraciones y carga los datos iniciales.
 
    ```sh
    php artisan migrate --seed
@@ -40,9 +38,27 @@ Laracloak ofrece formularios y dashboards autenticados conectados a servicios de
 
 ![Pantalla de acceso](../assets/screenshots/login-es.png)
 
+## Instalaciones existentes y preparaciones interrumpidas
+
+`composer setup` es solo para uso local. Se detiene antes de instalar dependencias si detecta `.env` (incluso vacío), `.env.local`, una marca de instalación, un token del instalador web, configuración en caché o variables externas que configuran la clave, la caché de configuración o la conexión a la base de datos. No borres estas protecciones para reintentar. Si falta el entorno original, recupera el archivo y su clave desde una copia de seguridad antes de usar los datos existentes.
+
+Si falló la instalación de dependencias de PHP en una copia nueva y aún no se creó `.env`, corrige la causa y vuelve a ejecutar `composer setup`.
+
+Si el proceso se detuvo después de crear `.env`, revisa `APP_KEY`. Conserva cualquier clave existente. Ejecuta `php artisan key:generate` una sola vez únicamente si la instalación es nueva, no hay datos previos ni clave externa y `.env` es una copia completa de `.env.example` con `APP_KEY` vacía.
+
+Para reinstalar dependencias o terminar una compilación interrumpida, conserva `.env` y ejecuta los siguientes comandos desde la raíz del proyecto. En PowerShell usa `npm.cmd`.
+
+```sh
+composer install
+npm ci
+npm run build
+```
+
+Estos pasos no ejecutan migraciones. Si se interrumpió la primera instalación, revisa el entorno y retoma el paso 2. Si las migraciones ya habían comenzado, inspecciona el esquema antes de continuar.
+
 ## Instalador web opcional
 
-Para una instalación nueva, prepara un esquema vacío en MySQL o MariaDB, instala las dependencias desde los lockfiles y compila el frontend. El servidor debe publicar `public/` por HTTPS y PHP debe detectar la petición como HTTPS. No puede existir `.env`, `storage/installed.lock` ni el archivo de caché de configuración.
+Para una instalación web nueva, usa solo los tres comandos de dependencias y compilación anteriores. Omite `composer setup` para que el instalador web pueda crear su propio `.env`. Prepara un esquema vacío en MySQL o MariaDB. El servidor debe publicar `public/` por HTTPS y PHP debe detectar la petición como HTTPS. No puede existir `.env`, `storage/installed.lock` ni el archivo de caché de configuración.
 
 Genera en el servidor 32 bytes aleatorios como 64 caracteres hexadecimales en minúscula y guárdalos en `storage/app/private/install.key`. Limita el acceso al operador y al proceso PHP. Abre `/lc-install.php` e introduce el token antes de 30 minutos. Prueba la conexión e introduce la URL pública HTTPS y los datos del primer administrador. El instalador usa las migraciones y el seeder del proyecto, crea el archivo de entorno y se cierra al terminar correctamente. Si un fallo deja tablas creadas, revisa el esquema antes de reintentar con uno vacío.
 
