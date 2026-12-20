@@ -353,6 +353,30 @@ class TemporaryGitTests(unittest.TestCase):
         wf.git("commit", "--allow-empty", "-m", "Changed after tests")
         self.assertFalse(wf.evidence_path(wf.git("rev-parse", "HEAD")).exists())
 
+    def test_rebased_composer_update_requires_review_of_new_transitive_versions(self):
+        wf.git("branch", "-m", "dependabot/composer/example/tool-2.0.0")
+        lock = self.root / "composer.lock"
+        dates = self.root / ".git/releases.json"
+        tool = {"name": "example/tool", "version": "2.0.0"}
+        lock.write_text(json.dumps({"packages-dev": [tool], "packages": []}), encoding="utf-8")
+        wf.git("add", "composer.lock")
+        wf.git("commit", "-m", "Update the tool")
+        review = {"example/tool@2.0.0": RELEASE}
+        dates.write_text(json.dumps(review), encoding="utf-8")
+        self.validate([sys.executable, "-c", "raise SystemExit(0)"], dates)
+
+        published = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        library = {"name": "example/library", "version": "1.1.0", "published-time": published}
+        lock.write_text(json.dumps({"packages-dev": [tool], "packages": [library]}), encoding="utf-8")
+        wf.git("commit", "-am", "Resolve lockfile conflict")
+        with self.assertRaisesRegex(wf.WorkflowError, "exactly the changed"):
+            self.validate(["should-never-run"], dates)
+        review["example/library@1.1.0"] = dict(RELEASE, published_at=published)
+        dates.write_text(json.dumps(review), encoding="utf-8")
+        with self.assertRaisesRegex(wf.WorkflowError, "cooling down"):
+            self.validate(["should-never-run"], dates)
+        self.assertFalse(wf.evidence_path(wf.git("rev-parse", "HEAD")).exists())
+
     def test_dependabot_existing_pr_keeps_bot_author(self):
         wf.git("branch", "-m", "dependabot/npm_and_yarn/example-1.0.1")
         lock = {"packages": {"node_modules/example": {"version": "1.0.1"}}}
