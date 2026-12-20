@@ -16,6 +16,7 @@ wf = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(wf)
 CONFIG = json.loads(wf.CONFIG.read_text(encoding="utf-8"))
 SHA = "a" * 40
+RELEASE = {"published_at": "2020-01-01T00:00:00Z", "source": "https://registry.npmjs.org/example"}
 
 
 def sample():
@@ -77,7 +78,55 @@ class TraceabilityTests(unittest.TestCase):
         with self.assertRaises(wf.WorkflowError):
             self.check()
         self.pr["user"]["login"] = "dependabot[bot]"
-        self.check()
+        with patch.object(wf, "changed_releases", return_value={"example@1.0.1": None}):
+            with self.assertRaises(wf.WorkflowError):
+                self.check()
+            self.data["validation"]["releases"] = {"example@1.0.1": RELEASE}
+            self.check()
+            self.pr["head"]["repo"]["full_name"] = "other/repo"
+            with self.assertRaises(wf.WorkflowError):
+                self.check()
+
+    def test_manual_lockfile_changes_require_release_dates_too(self):
+        with patch.object(wf, "changed_releases", return_value={"example@1.0.1": None}):
+            with self.assertRaises(wf.WorkflowError):
+                self.check(["package-lock.json"])
+        with patch.object(wf, "changed_releases", return_value={}):
+            self.check([".github/workflows/traceability.yml"])
+
+    def test_cooldown_includes_the_last_second_and_requires_specific_approval(self):
+        when = datetime.fromisoformat(RELEASE["published_at"]) + timedelta(days=7)
+        early = when - timedelta(seconds=1)
+        review = {"example@1.0.1": dict(RELEASE)}
+        wf.check_releases(dict.fromkeys(review), review, SHA, when)
+        with self.assertRaises(wf.WorkflowError):
+            wf.check_releases(dict.fromkeys(review), review, SHA, early)
+        exception = dict(approved_sha=SHA, advisory="GHSA-example", affected="<1.0.1",
+                         urgency="Affected in production", approval="Confirmed by maintainer")
+        review["example@1.0.1"]["exception"] = exception
+        wf.check_releases(dict.fromkeys(review), review, SHA, early)
+        for key in exception:
+            with patch.dict(exception, {key: ""}), self.assertRaises(wf.WorkflowError):
+                wf.check_releases(dict.fromkeys(review), review, SHA, early)
+        with self.assertRaises(wf.WorkflowError):
+            wf.check_releases(dict.fromkeys(review), review, "b" * 40, early)
+        with self.assertRaises(wf.WorkflowError):
+            wf.check_releases(dict.fromkeys(review) | {"another@2.0.0": None}, review, SHA, when)
+
+    def test_commit_time_cannot_shorten_composer_cooldown(self):
+        package = {"name": "a/b", "version": "1.0.1", "time": "2020-01-01T00:00:00Z",
+                   "published-time": "2020-01-04T00:00:00Z"}
+        inventory = wf.composer_publications(json.dumps({"packages": [package]}))
+        with self.assertRaisesRegex(wf.WorkflowError, "published-time"):
+            wf.check_releases(inventory, {"a/b@1.0.1": RELEASE}, SHA, datetime.now(timezone.utc))
+
+    def test_transitive_and_action_release_inventory(self):
+        composer = {"packages": [{"name": "a/b", "version": "v1.0.0"}],
+                    "packages-dev": [{"name": "c/d", "version": "v2.0.0"}]}
+        self.assertEqual(wf.release_set("composer.lock", json.dumps(composer)), {"a/b@v1.0.0", "c/d@v2.0.0"})
+        npm = {"packages": {"": {}, "node_modules/a/node_modules/@scope/b": {"version": "1.0.0"}}}
+        self.assertEqual(wf.release_set("package-lock.json", json.dumps(npm)), {"@scope/b@1.0.0"})
+        self.assertEqual(wf.release_set("ci.yml", "  - uses: actions/checkout@" + SHA), {"actions/checkout@" + SHA})
 
     def test_stale_sha_and_failed_or_empty_commands_fail(self):
         for field, value in (("sha", "b" * 40), ("commands", []),
@@ -125,6 +174,22 @@ class RemoteLifecycleTests(unittest.TestCase):
         self.hub.write.side_effect = lambda description, callback: callback()
         self.hub.issue.return_value = self.issue
         self.hub.require_item.return_value = {"id": "ITEM"}
+
+    def test_dependabot_intake_reuses_a_stable_key_and_checks_the_remote_sha(self):
+        self.pr["user"]["login"] = "dependabot[bot]"
+        self.pr["head"]["ref"] = "dependabot/npm_and_yarn/example-1.0.1"
+        self.pr["body"] = "Release notes"
+        self.hub.api.return_value = self.pr
+        args = argparse.Namespace(pr=16)
+        with patch.object(wf, "ensure_remote"), patch.object(wf, "git", return_value=SHA) as git, \
+                patch.object(wf, "changed_releases", return_value={"example@1.0.1": None}), \
+                patch.object(wf, "register") as register:
+            wf.dependabot(args, self.hub, CONFIG)
+            self.assertEqual(register.call_args.args[0].key, "dependabot-pr-16")
+            git.return_value = "b" * 40
+            with self.assertRaises(wf.WorkflowError):
+                wf.dependabot(args, self.hub, CONFIG)
+            register.assert_called_once()
 
     def test_register_resume_does_not_duplicate_or_reset_status(self):
         self.issue["body"] = "Scope\n<!-- laracloak-work: stable-key -->"
@@ -253,6 +318,7 @@ class TemporaryGitTests(unittest.TestCase):
         wf.git("config", "user.email", "fixture@example.invalid")
         wf.git("remote", "add", "origin", "https://github.com/fuseprods/laracloak.git")
         wf.git("commit", "--allow-empty", "-m", "Fixture")
+        wf.git("update-ref", "refs/remotes/origin/main", wf.git("rev-parse", "HEAD"))
         wf.git("switch", "-c", "ci/15-delivery")
         self.commands = self.root / ".git/commands.json"
 
@@ -261,9 +327,10 @@ class TemporaryGitTests(unittest.TestCase):
         self.patch.stop()
         self.directory.cleanup()
 
-    def validate(self, command):
+    def validate(self, command, releases_file=None):
         self.commands.write_text(json.dumps([command]), encoding="utf-8")
-        wf.validate(argparse.Namespace(commands_file=str(self.commands), tool_version=[]), Mock(), CONFIG)
+        wf.validate(argparse.Namespace(commands_file=str(self.commands), tool_version=[],
+                                       releases_file=releases_file), Mock(), CONFIG)
 
     def test_real_validation_records_sha_and_failed_rerun_invalidates_it(self):
         self.validate([sys.executable, "-c", "raise SystemExit(0)"])
@@ -288,21 +355,39 @@ class TemporaryGitTests(unittest.TestCase):
 
     def test_dependabot_existing_pr_keeps_bot_author(self):
         wf.git("branch", "-m", "dependabot/npm_and_yarn/example-1.0.1")
-        wf.git("update-ref", "refs/remotes/origin/main", wf.git("rev-parse", "HEAD"))
-        self.validate([sys.executable, "-c", "raise SystemExit(0)"])
+        lock = {"packages": {"node_modules/example": {"version": "1.0.1"}}}
+        (self.root / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+        wf.git("add", "package-lock.json")
+        wf.git("commit", "-m", "Fixture release")
+        with self.assertRaisesRegex(wf.WorkflowError, "releases-file"):
+            self.validate(["should-never-run"])
+        dates = self.root / ".git/releases.json"
+        dates.write_text(json.dumps({"example@1.0.1": RELEASE}), encoding="utf-8")
+        self.validate([sys.executable, "-c", "raise SystemExit(0)"], dates)
         _, issue, pr = sample()
         pr["head"].update(sha=wf.git("rev-parse", "HEAD"), ref="dependabot/npm_and_yarn/example-1.0.1")
         pr["user"]["login"] = "dependabot[bot]"
+        pr["body"] = "Original release notes."
         hub = Mock()
         hub.issue.return_value = issue
         hub.pages.return_value = [pr]
-        hub.write.return_value = None
+        hub.write.side_effect = lambda description, callback: callback()
+        hub.api.return_value = pr
         prose = self.root / ".git/pr.md"
         prose.write_text("Dependency review", encoding="utf-8")
         args = argparse.Namespace(issue=15, title="Update dependency", body_file=str(prose), documentation="none",
                                   documentation_note="Development dependency with no guide changes required.")
         wf.prepare_pr(args, hub, CONFIG)
-        self.assertTrue(hub.write.called)
+        request = hub.api.call_args.args[1]
+        self.assertNotIn("title", request)
+        self.assertTrue(request["body"].startswith("Original release notes."))
+        pr["body"] = request["body"]
+        wf.prepare_pr(args, hub, CONFIG)
+        self.assertEqual(hub.api.call_args.args[1], request)
+        pr["head"]["sha"] = SHA
+        with self.assertRaises(wf.WorkflowError):
+            wf.prepare_pr(args, hub, CONFIG)
+        self.assertEqual(hub.api.call_count, 2)
 
     def test_other_active_worktree_is_not_deleted(self):
         target = self.root / ".git/other-worktree"

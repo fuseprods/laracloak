@@ -87,6 +87,18 @@ python scripts/workflow.py pr --issue 15 --title "Describe final behavior" --bod
 
 `pr` attaches this evidence and the primary `Closes #<issue>` line to a draft PR. Existing PRs are updated instead of duplicated; push a changed validated commit before updating their metadata. Declare documentation `updated` or `none` with a concrete reason. Existing translated guide counterparts must change together. Dependabot keeps its author and branch but still needs issue linkage, documentation impact and local evidence.
 
+## Dependabot and release dates
+
+A new Dependabot PR needs a coordinator. **Work traceability** blocks it until the issue, release review and successful local evidence are present. The technical matrix runs independently. CI has read-only access and never runs commands copied from a PR.
+
+If a bot branch predates these commands, have Dependabot rebase it on the updated main branch before validating. Each worktree runs its own copy of the helper. Use the registry publication time when a lockfile lists both a commit time and a later `published-time`.
+
+1. In a trusted checkout, fetch `origin` and preview `python scripts/workflow.py dependabot --pr 36`. Replace `36` with the PR number. Verify the author, repository, branch and SHA. Repeat with `--apply` to register or reuse the issue in the Project. Keep the original PR and branch. Use a separate worktree for its head.
+2. Before installing, check every new or changed release in the inventory, including development and transitive packages and pinned Actions. Run `python scripts/workflow.py check-releases` on the task branch to print the JSON template. Record each publication timestamp with timezone and an HTTPS source in a file outside Git. Use the registry publication time or the upstream release for that pin. A commit timestamp alone is insufficient.
+3. Allow **seven full days** per version. The weekly schedule controls when Dependabot checks. [GitHub excludes security updates from its cooldown](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#cooldown). The project still requires review. If an urgent fix cannot wait, stop and ask the user to confirm the exact versions, affected range, advisory, urgency and remaining wait. Only after confirmation, add an `exception` to each affected entry with `advisory`, `affected`, `urgency`, `approval` (public summary) and `approved_sha` (full reviewed SHA). Include required transitive updates in that decision. The coordinator verifies the sources and actual approval. CI checks the record.
+4. Run `python scripts/workflow.py check-releases --releases-file /path/to/releases.json` before installation. Supply the same flag to `validate` after the locked installation, audits and compatibility review. This also applies to manual version updates. Keep the normal checks and separate merge approval.
+5. For a bot PR, use `pr` with the existing issue and a body file containing only the coordinator's review. The helper keeps the bot title and release notes, and replaces its own review section on retries. Verify the preview before applying. Editing the PR triggers traceability again. After any rebase, refresh the inventory and local evidence for the new SHA.
+
 ## CI, review and approval
 
 Relevant local checks **and** GitHub verification are required. Explain a blocked local check and obtain an explicit user-approved exception, recording its reason and limits in the PR; do not silently substitute CI or weaken required checks. CI checks metadata consistency, not the truth or adequacy of declared tests. Independent reviewers assess behavior and coverage.
