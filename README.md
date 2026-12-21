@@ -73,21 +73,11 @@ The system uses **polymorphic** relationships to allow full flexibility:
 
 ## 🛠️ Installation and Setup
 
-1. **Clone the repository**.
-2. **Install dependencies**:
-    ```cmd
-    composer install
-    npm ci && npm run build
-    ```
-3. **Environment configuration**:
-    ```cmd
-    cp .env.example .env
-    php artisan key:generate
-    ```
-4. Set `INITIAL_ADMIN_EMAIL` and a unique `INITIAL_ADMIN_PASSWORD` of 16 to 72 bytes before first-run seeding. Then run the migrations and seeders:
-    ```cmd
-    php artisan migrate --seed
-    ```
+1. For a **new local installation**, clone the repository and run `composer setup` from its root. This checks the environment, installs PHP dependencies, creates `.env` from `.env.example`, runs `php artisan key:generate`, installs npm dependencies and builds the frontend. It runs no migrations.
+2. Configure an empty MySQL or MariaDB database in `.env`. Set `INITIAL_ADMIN_EMAIL` and a unique `INITIAL_ADMIN_PASSWORD` of 16 to 72 bytes.
+3. Confirm the target database is empty, then run `php artisan migrate --seed`.
+
+For **existing installations**, keep the original `.env` and `APP_KEY`. Run `composer install`, `npm ci` and `npm run build`. See the [quick start](docs/getting_started.md) for recovery after an interrupted installation and the separate web installer.
 
 ---
 

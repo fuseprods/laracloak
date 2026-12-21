@@ -6,7 +6,7 @@ Laracloak reads installation settings from the root `.env` file. Keep this file 
 
 - `APP_NAME` and `APP_URL` identify the installation and its public URL.
 - `APP_ENV=production` and `APP_DEBUG=false` are appropriate for a live deployment. Serve it over HTTPS and set `SESSION_SECURE_COOKIE=true`.
-- `APP_KEY` is generated with `php artisan key:generate`. Keep a restricted backup: it is needed to decrypt saved destinations and credentials. Do not regenerate it on an existing installation without a migration plan for encrypted data.
+- For a new local installation, `composer setup` calls Artisan's `key:generate` to set `APP_KEY`. The web installer handles its own key. Keep a restricted backup of the key to decrypt saved destinations and credentials. Do not regenerate it on an existing installation without a migration plan for encrypted data.
 - `APP_LOCALE` and `APP_FALLBACK_LOCALE` set application defaults. Authenticated users can save their own language in **My Profile**.
 
 ## Database
