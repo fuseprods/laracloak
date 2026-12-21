@@ -5,7 +5,7 @@ Remote writes and Git changes are previewed unless --apply is explicitly supplie
 Local validation executes only the argument arrays explicitly supplied by the caller.
 """
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -17,6 +17,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / ".github/laracloak-workflow.json"
 MARKER = re.compile(r"<!-- laracloak-workflow\s*\n(.*?)\n-->", re.S)
+BOT_SECTION = "<!-- laracloak-dependabot-review -->"
+COOLDOWN = timedelta(days=7)
 
 
 class WorkflowError(RuntimeError):
@@ -168,6 +170,88 @@ def task_branch(config, branch, number, login):
                 or (branch.startswith("dependabot/") and login == "dependabot[bot]"))
 
 
+def is_dependabot(pr, config):
+    head = pr["head"]
+    return (pr["user"]["login"] == "dependabot[bot]" and head["ref"].startswith("dependabot/")
+            and (head.get("repo") or {}).get("full_name") == config["repository"]
+            and pr["base"]["ref"] == config["base_branch"])
+
+
+def release_set(path, content):
+    """Include transitive packages, including nested copies of npm packages."""
+    if path == "composer.lock":
+        lock = json.loads(content)
+        return {p["name"] + "@" + p["version"] for p in lock["packages"] + lock.get("packages-dev", [])}
+    if path == "package-lock.json":
+        return {(p.get("name") or key.split("node_modules/")[-1]) + "@" + p["version"]
+                for key, p in json.loads(content)["packages"].items() if key and not p.get("link")}
+    return set(re.findall(r"(?m)^\s*(?:-\s*)?uses:\s*['\"]?([\w./-]+@[0-9a-f]{40})\b", content))
+
+
+def changed_releases(config, sha):
+    base = git("merge-base", "origin/" + config["base_branch"], sha)
+    paths = git("diff", "--no-renames", "--diff-filter=AM", "--name-only", base, sha, "--",
+                "composer.lock", "package-lock.json", ".github/workflows").splitlines()
+    releases = {}
+    for path in paths:
+        before = git("ls-tree", "--name-only", base, "--", path)
+        old = release_set(path, git("show", base + ":" + path)) if before else set()
+        content = git("show", sha + ":" + path)
+        published = composer_publications(content) if path == "composer.lock" else {}
+        for name in release_set(path, content) - old:
+            releases[name] = published.get(name)
+    return releases
+
+
+def composer_publications(content):
+    lock = json.loads(content)
+    return {p["name"] + "@" + p["version"]: p["published-time"]
+            for p in lock["packages"] + lock.get("packages-dev", []) if "published-time" in p}
+
+
+def check_releases(releases, review, sha, when):
+    if not releases or not isinstance(review, dict) or set(review) != set(releases):
+        raise WorkflowError("Supply the release review for exactly the changed packages and actions.")
+    for name, locked in sorted(releases.items()):
+        entry = review[name]
+        try:
+            published = datetime.fromisoformat(entry["published_at"])
+            if locked and published < datetime.fromisoformat(locked):
+                raise WorkflowError(f"{name} predates Composer published-time. Verify the registry publication.")
+            if (not published.tzinfo or published > when or not isinstance(entry["source"], str)
+                    or not re.fullmatch(r"https://[^/\s]+/\S+", entry["source"])):
+                raise ValueError()
+        except (KeyError, TypeError, ValueError) as error:
+            raise WorkflowError(f"{name} requires a verified release timestamp and source URL.") from error
+        deadline = published + COOLDOWN
+        if when >= deadline:
+            continue
+        # Like local test evidence, the human approval record must be verified by the coordinator.
+        exception = entry.get("exception")
+        if (not isinstance(exception, dict) or exception.get("approved_sha") != sha
+                or not all(isinstance(exception.get(key), str) and exception[key].strip()
+                           for key in ("advisory", "affected", "urgency", "approval"))):
+            raise WorkflowError(f"{name} is cooling down until {deadline.isoformat()}. Wait or request "
+                                "explicit user confirmation for an urgent security fix before validation.")
+
+
+def review_releases(config, sha, path):
+    releases = changed_releases(config, sha)
+    if not releases and not path:
+        return None
+    if not path:
+        print(release_template(releases))
+        raise WorkflowError("Complete the release review and provide --releases-file before proceeding.")
+    review = json.loads(Path(path).read_text(encoding="utf-8"))
+    check_releases(releases, review, sha, datetime.now(timezone.utc))
+    return review
+
+
+def release_template(releases):
+    return json.dumps({key: {"published_at": date or "", "source": ""}
+                       for key, date in sorted(releases.items())}, indent=2)
+
+
 def check_traceability(config, pr, issue, files):
     """Pure validator: never executes PR text, commands, payloads or source code."""
     data = metadata(pr.get("body"))
@@ -185,6 +269,8 @@ def check_traceability(config, pr, issue, files):
         raise WorkflowError("PR must target the configured base branch.")
     if not task_branch(config, head["ref"], number, pr["user"]["login"]):
         raise WorkflowError("Branch must be <type>/<issue>-<slug>, or an authentic Dependabot branch.")
+    if head["ref"].startswith("dependabot/") and not is_dependabot(pr, config):
+        raise WorkflowError("Dependabot PR must originate in the configured repository.")
     evidence = data.get("validation", {})
     if not isinstance(evidence, dict):
         raise WorkflowError("Validation evidence must be an object.")
@@ -196,6 +282,11 @@ def check_traceability(config, pr, issue, files):
             raise ValueError()
     except (KeyError, ValueError, TypeError) as error:
         raise WorkflowError("Validation requires a real timestamp with timezone.") from error
+    if is_dependabot(pr, config) or "releases" in evidence or any(
+            f in ("package-lock.json", "composer.lock") or f.startswith(".github/workflows/") for f in files):
+        releases = changed_releases(config, head["sha"])
+        if releases or is_dependabot(pr, config) or "releases" in evidence:
+            check_releases(releases, evidence.get("releases"), head["sha"], when)
     commands = evidence.get("commands")
     if not isinstance(commands, list) or not commands:
         raise WorkflowError("Record the relevant local validation commands.")
@@ -233,7 +324,7 @@ def evidence_path(sha):
     return Path(git("rev-parse", "--path-format=absolute", "--git-path", "laracloak")) / f"{sha}.json"
 
 
-def register(args, hub, config):
+def register(args, hub, config, *, description=None):
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", args.key):
         raise WorkflowError("Use a stable lowercase task key (letters, digits and hyphens).")
     marker = f"<!-- laracloak-work: {args.key} -->"
@@ -247,7 +338,7 @@ def register(args, hub, config):
             raise WorkflowError("This task key is already closed; use a new key for new scope.")
         print(f"Reuse {issue['html_url']}")
     else:
-        body = Path(args.body_file).read_text(encoding="utf-8").strip()
+        body = description or Path(args.body_file).read_text(encoding="utf-8").strip()
         if not body:
             raise WorkflowError("Issue scope and acceptance criteria cannot be empty.")
         issue = hub.write(f"Create issue: {args.title}", lambda: hub.api(
@@ -269,6 +360,36 @@ def register(args, hub, config):
             if field not in values:  # Retry must not reset ongoing work to Backlog.
                 hub.set_field(item["id"], field, value)
     print(issue["html_url"])
+
+
+def dependabot(args, hub, config):
+    """Run from the coordinator's trusted checkout after fetching origin."""
+    ensure_remote(config)
+    pr = hub.api(f"repos/{config['repository']}/pulls/{args.pr}")
+    if pr["state"] != "open" or not is_dependabot(pr, config):
+        raise WorkflowError("Expected an open Dependabot PR from this repository targeting main.")
+    sha = pr["head"]["sha"]
+    if git("rev-parse", "refs/remotes/origin/" + pr["head"]["ref"]) != sha:
+        raise WorkflowError("Fetch origin and review the current Dependabot head first.")
+    releases = changed_releases(config, sha)
+    if not releases:
+        raise WorkflowError("No supported release changes detected. Review this PR manually.")
+    print(f"PR #{args.pr} at {sha}. Verify dates before installation. Release review template:")
+    print(release_template(releases))
+    if MARKER.search(pr.get("body") or ""):
+        issue = hub.issue(primary_issue(pr["body"]))
+        hub.require_item(issue)
+        if issue["state"] != "open":
+            raise WorkflowError("The linked issue is closed. Reconcile it before continuing.")
+        print(f"Reuse {issue['html_url']}")
+        return
+    task = argparse.Namespace(key=f"dependabot-pr-{args.pr}", kind="task", priority=config["default_priority"],
+                              area="Dependencies", title=f"[{config['default_priority']}] Review Dependabot PR #{args.pr}")
+    register(task, hub, config, description=(
+        f"Review #{args.pr} on its original branch. Check all release dates, including transitive dependencies. "
+        "Wait seven days unless the user explicitly confirms an urgent advisory exception. "
+        "Verify compatibility, locked installs, audits, tests, builds and documentation impact. "
+        "Record local evidence for the current SHA and require both GitHub checks."))
 
 
 def start(args, hub, config):
@@ -305,6 +426,7 @@ def validate(args, hub, config):
     path = evidence_path(sha)
     # A failed rerun must never leave the old successful evidence reusable.
     path.unlink(missing_ok=True)
+    review = review_releases(config, sha, args.releases_file)
     commands = json.loads(Path(args.commands_file).read_text(encoding="utf-8"))
     if not isinstance(commands, list) or not commands or any(
             not isinstance(c, list) or not c or not all(isinstance(a, str) and a for a in c) for c in commands):
@@ -329,8 +451,10 @@ def validate(args, hub, config):
     if git("rev-parse", "HEAD") != sha or git("branch", "--show-current") != branch:
         raise WorkflowError("Commit or branch changed during validation; rerun it.")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"sha": sha, "at": datetime.now(timezone.utc).isoformat(),
-                               "tools": versions, "commands": results}, indent=2) + "\n", encoding="utf-8")
+    evidence = {"sha": sha, "at": datetime.now(timezone.utc).isoformat(), "tools": versions, "commands": results}
+    if review:
+        evidence["releases"] = review
+    path.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     print(f"Local evidence recorded for {sha}; review commands for secrets before publishing.")
 
 
@@ -353,8 +477,21 @@ def prepare_pr(args, hub, config):
         raise WorkflowError("Supply human PR prose without a preexisting workflow metadata block.")
     data = {"issue": args.issue, "documentation": {"impact": args.documentation,
             "note": args.documentation_note}, "validation": evidence}
+    if branch.startswith("dependabot/"):
+        if not existing or not is_dependabot(existing[0], config) or existing[0]["head"]["ref"] != branch:
+            raise WorkflowError("Reuse the original Dependabot PR and branch.")
+        current = existing[0]
+        if current["head"]["sha"] != sha:
+            raise WorkflowError("Dependabot changed the PR head. Fetch and validate the new version.")
+        original = current.get("body") or ""
+        if MARKER.search(original) and primary_issue(original) != args.issue:
+            raise WorkflowError("Do not replace an existing primary issue.")
+        notes = original.partition(BOT_SECTION)[0].rstrip()
+        if MARKER.search(notes):
+            raise WorkflowError("Reconcile existing workflow metadata before adding a review section.")
+        body = f"{notes}\n\n{BOT_SECTION}\n{body}"
     body += f"\n\nCloses #{args.issue}\n\n<!-- laracloak-workflow\n{json.dumps(data, indent=2)}\n-->\n"
-    pr = {"body": body, "head": {"ref": branch, "sha": sha},
+    pr = {"body": body, "head": {"ref": branch, "sha": sha, "repo": {"full_name": config["repository"]}},
           "base": {"ref": config["base_branch"]},
           "user": existing[0]["user"] if existing else {"login": "coordinator"}}
     files = git("diff", "--name-only", "origin/" + config["base_branch"] + "...HEAD").splitlines()
@@ -368,9 +505,11 @@ def prepare_pr(args, hub, config):
     else:
         if existing[0]["head"]["sha"] != sha:
             raise WorkflowError("Push the validated commit before updating existing PR metadata.")
+        patch = {"body": body}
+        if not is_dependabot(pr, config):
+            patch["title"] = args.title
         result = hub.write("Update existing PR metadata", lambda: hub.api(
-            f"repos/{config['repository']}/pulls/{existing[0]['number']}",
-            {"title": args.title, "body": body}, "PATCH"))
+            f"repos/{config['repository']}/pulls/{existing[0]['number']}", patch, "PATCH"))
     if result:
         print(result["html_url"])
 
@@ -491,6 +630,8 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="action", required=True)
     inspect = sub.add_parser("inspect", help="Read local and remote task state")
     inspect.add_argument("--issue", type=int)
+    bot = sub.add_parser("dependabot", help="Review release inventory and register or reuse a Dependabot issue")
+    bot.add_argument("--pr", type=int, required=True)
     reg = sub.add_parser("register", help="Create/reuse issue and classify Project item")
     for name in ("key", "title", "body-file"):
         reg.add_argument("--" + name, required=True)
@@ -502,6 +643,9 @@ def main(argv=None):
     st.add_argument("--type", choices=config["branch_types"], required=True)
     st.add_argument("--slug", required=True)
     val = sub.add_parser("validate", help="Run explicit local commands and store untracked SHA evidence")
+    release = sub.add_parser("check-releases", help="Check all changed release dates before installation")
+    for command in (release, val):
+        command.add_argument("--releases-file", help="Reviewed release dates and sources as JSON")
     val.add_argument("--commands-file", required=True)
     val.add_argument("--tool-version", action="append", default=[])
     pr = sub.add_parser("pr", help="Create/update a draft PR with current local evidence")
@@ -515,7 +659,7 @@ def main(argv=None):
     fin = sub.add_parser("finish", help="Verify main delivery before closing and cleanup")
     for command in (rev, mg, fin):
         command.add_argument("--pr", type=int, required=True)
-    for command in (reg, st, pr, rev, mg, fin):
+    for command in (bot, reg, st, pr, rev, mg, fin):
         command.add_argument("--apply", action="store_true", help="Execute the previewed mutations")
     ci = sub.add_parser("check-ci", help="Validate current PR metadata using repository read permission only")
     ci.add_argument("--event", required=True)
@@ -528,6 +672,11 @@ def main(argv=None):
         if args.issue:
             issue = hub.issue(args.issue)
             print(json.dumps({"url": issue["html_url"], "state": issue["state"], "item": hub.require_item(issue)}, indent=2))
+    elif args.action == "check-releases":
+        clean()
+        ensure_remote(config)
+        review_releases(config, git("rev-parse", "HEAD"), args.releases_file)
+        print("Release check passed. Verify sources and any explicit approval before installation.")
     elif args.action == "check-ci":
         event = json.loads(Path(args.event).read_text(encoding="utf-8"))
         # Always fetch current metadata, so reruns cannot validate an outdated PR body.
@@ -535,13 +684,17 @@ def main(argv=None):
         current = hub.api(f"repos/{config['repository']}/pulls/{number}")
         if current["head"]["sha"] != event["pull_request"]["head"]["sha"]:
             raise WorkflowError("PR head changed since this run was scheduled; use the new run.")
+        if is_dependabot(current, config) and not MARKER.search(current.get("body") or ""):
+            raise WorkflowError(f"Dependabot PR #{number} awaits coordinator review. Fetch origin, run "
+                                f"'python scripts/workflow.py dependabot --pr {number}', check release dates "
+                                "and attach local evidence for this SHA. See docs/contributing.md.")
         primary = primary_issue(current.get("body"))
         issue = hub.issue(primary)
         files = hub.pages(f"repos/{config['repository']}/pulls/{number}/files?per_page=100")
         check_traceability(config, current, issue, [f["filename"] for f in files])
         print("Work traceability passed. Project membership and semantic accuracy require coordinator review.")
     else:
-        {"register": register, "start": start, "validate": validate, "pr": prepare_pr,
+        {"register": register, "dependabot": dependabot, "start": start, "validate": validate, "pr": prepare_pr,
          "review": review, "merge": merge, "finish": finish}[args.action](args, hub, config)
 
 
