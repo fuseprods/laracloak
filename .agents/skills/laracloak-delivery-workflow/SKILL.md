@@ -3,6 +3,8 @@ name: laracloak-delivery-workflow
 description: Coordinate repository-changing Laracloak work from a tracked issue through a validated PR and user-approved delivery.
 ---
 
+The scheduled GitHub job alone may squash eligible signed Dependabot patch/minor PRs under docs/contributing.md. That path uses the PR and full CI as its record, with both required checks, seven full days, clean audits and a fresh head check. All coordinator operations below retain manual review and approval.
+
 Read `docs/contributing.md` and `.github/laracloak-workflow.json`. Apply this lifecycle before changing repository files; read-only consultations need no issue.
 
 1. Reuse an issue only when its scope matches, or register a new one with objective, acceptance criteria, documentation impact and validation plan. Verify membership and classification in Project #4 before implementation. If GitHub is unavailable, investigate and wait; do not start untracked edits.

@@ -3,6 +3,8 @@ name: laracloak-validation
 description: Choose proportional local and GitHub verification for Laracloak changes and record evidence for the final PR commit.
 ---
 
+The scheduled GitHub job alone may squash eligible signed Dependabot patch/minor PRs under docs/contributing.md. That path uses the PR and full CI as its record, with both required checks, seven full days, clean audits and a fresh head check. All coordinator operations below retain manual review and approval.
+
 Use within `laracloak-delivery-workflow`; read `docs/testing.md` and `docs/contributing.md`. Identify behavior and risks before choosing commands. Local and GitHub verification are both required. Explain a blocked check and obtain an explicit user-approved exception rather than silently treating CI as a substitute.
 
 - Documentation: build VitePress, check links and English/Spanish parity where counterparts exist.

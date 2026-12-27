@@ -25,6 +25,66 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  dependabot:
+    # Never execute PR code in this job. Fetch Git objects for data-only inspection.
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.repository == 'fuseprods/laracloak'
+    name: Recheck Dependabot PRs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      checks: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4.28'
+          tools: composer:2.11.3
+          coverage: none
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: python3 scripts/dependabot_merge.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  preflight:
+    name: Check release age and audit lockfiles
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+      statuses: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      decision: ${{ steps.policy.outputs.decision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4.28'
+          tools: composer:2.11.3
+          coverage: none
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/dependabot_policy.py preflight
+
   configuration:
     name: Configuration and translations
     runs-on: ubuntu-24.04
@@ -39,6 +99,8 @@ jobs:
       - run: python3 scripts/validate_dependency_policy.py
 
   php:
+    needs: preflight
+    if: needs.preflight.outputs.decision == 'ready'
     name: PHP ${{ matrix.php }} / ${{ matrix.database.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -90,11 +152,11 @@ jobs:
           coverage: none
       - run: composer validate --strict --no-interaction
       - run: composer install --prefer-dist --no-interaction
-      - run: composer audit --locked --no-interaction
-        if: matrix.php == '8.4.28' && matrix.database.driver == 'mysql'
       - run: php artisan test --fail-on-deprecation
 
   frontend:
+    needs: preflight
+    if: needs.preflight.outputs.decision == 'ready'
     name: Application and documentation builds
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -107,7 +169,6 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npm audit --audit-level=high
       - run: npm ls vite --all
       - run: npm run build
       - run: npm run docs:build
@@ -122,13 +183,15 @@ jobs:
           path: docs/.vitepress/dist
 
   browser:
+    needs: preflight
+    if: needs.preflight.outputs.decision == 'ready'
     name: Browser / ${{ matrix.project }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON((github.event_name == 'schedule' || inputs.full_browsers) && '["chromium","firefox","webkit","touch"]' || '["chromium"]') }}
+        project: ${{ fromJSON((github.event_name == 'schedule' || github.event.pull_request.user.login == 'dependabot[bot]' || inputs.full_browsers) && '["chromium","firefox","webkit","touch"]' || '["chromium"]') }}
     services:
       database:
         image: mysql:8.4.13@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
@@ -202,19 +265,25 @@ jobs:
           retention-days: 7
 
   quality:
-    name: ${{ inputs.update_visual_baselines && 'Candidate baseline capture' || 'Quality gate' }}
+    name: ${{ inputs.update_visual_baselines && 'Candidate baseline capture' || needs.preflight.outputs.decision == 'waiting' && 'Dependabot waiting' || 'Quality gate' }}
     if: always()
-    needs: [configuration, php, frontend, browser]
+    needs: [configuration, preflight, php, frontend, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: Require every verification job
         env:
           RESULTS: ${{ toJSON(needs) }}
+          DECISION: ${{ needs.preflight.outputs.decision }}
         run: |
           python3 - <<'PY'
           import json, os
           results = json.loads(os.environ['RESULTS'])
+          if os.environ['DECISION'] == 'waiting':
+              # Only the informational check can complete here. The required gate stays pending.
+              results = {k: results[k] for k in ('configuration', 'preflight')}
+          elif os.environ['DECISION'] != 'ready':
+              raise SystemExit('Missing dependency decision')
           failed = [name for name, result in results.items() if result['result'] != 'success']
           if failed:
               raise SystemExit('Required jobs failed, were cancelled or skipped: ' + ', '.join(failed))

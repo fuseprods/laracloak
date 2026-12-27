@@ -1,8 +1,19 @@
 # Pruebas y CI/CD
 
+## Antes de instalar dependencias
+
+Usa la versión de Node indicada en `.node-version`. Si cambian las dependencias, [comprueba primero las fechas de publicación](./contributing.md#dependabot-y-fechas-de-publicacion). Audita ambos árboles completos desde los archivos de bloqueo, incluidos los paquetes de desarrollo. En PowerShell usa `npm.cmd`.
+
+```sh
+composer audit --locked --no-plugins --no-scripts
+npm audit --package-lock-only --audit-level=low
+```
+
+Ejecuta `composer install` y `npm ci` solo cuando ambas auditorías sean satisfactorias para las versiones que vayas a instalar. Detente ante cualquier vulnerabilidad conocida, incluso de gravedad baja, o si un servicio de auditoría no está disponible. Repite los controles si cambia algún archivo de bloqueo. Un informe limpio cubre los avisos disponibles en el momento de la consulta.
+
 ## Perfiles de base de datos
 
-El CI comprueba PHP 8.4 y 8.5 con MySQL 8.4 LTS y MariaDB 11.8 LTS. SQLite queda fuera de esta matriz. Instala desde los lockfiles de Composer y npm y usa la versión de Node indicada en `.node-version`.
+El CI comprueba PHP 8.4 y 8.5 con MySQL 8.4 LTS y MariaDB 11.8 LTS. SQLite queda fuera de esta matriz.
 
 ### Base de desarrollo existente
 
@@ -30,7 +41,6 @@ Para MariaDB utiliza `DB_CONNECTION=mariadb`. En PowerShell asigna variables con
 ## Pruebas de navegador
 
 ```sh
-npm ci
 npm run build
 npx --no-install playwright install chromium firefox webkit
 php scripts/test-browser-local.php --project=chromium --grep-invert @visual
@@ -57,11 +67,13 @@ La captura de referencias no hace commits ni despliega documentación. Su check 
 
 ## Verificación y publicación
 
-Los PR ejecutan validaciones de configuración/traducciones, cuatro combinaciones PHP/base de datos, compilaciones de aplicación y documentación, auditorías completas de Composer/npm y pruebas Chromium funcionales y visuales. La ejecución diaria y `full_browsers=true` añaden Firefox, WebKit y táctil. `Quality gate` falla si cualquier job necesario falla, se cancela o se omite. Protege `main` con ese check estable tras su primer resultado correcto. La fusión es manual.
+Ambas auditorías deben superarse antes de que CI instale paquetes para PHP, las compilaciones o las pruebas de navegador. Las PR ejecutan validaciones de configuración y traducciones, cuatro combinaciones PHP/base de datos, compilaciones de aplicación y documentación, y pruebas funcionales y visuales con Chromium. Las actualizaciones automáticas de Dependabot, la ejecución diaria y `full_browsers=true` añaden Firefox, WebKit y pruebas táctiles.
 
-Solo los pushes o ejecuciones manuales correctos de `main` publican `docs/.vitepress/dist` en Pages después del gate. Los PR y las ejecuciones programadas no despliegan. Laravel permanece local. Los jobs de compilación solo pueden leer el repositorio. Únicamente el despliegue de Pages recibe `pages:write` e `id-token:write`.
+Protege `main` con `Quality gate` y `Work traceability`. Si falla, se cancela o se omite una tarea obligatoria, el control queda sin superar. Solo las [actualizaciones de Dependabot que cumplen los requisitos](./contributing.md#revision-automatica) pueden integrarse automáticamente. En las PR del bot, `Dependabot waiting` deja la calidad pendiente hasta que el plazo y las auditorías permitan instalar. `Awaiting coordinator review` deja la trazabilidad pendiente hasta que el coordinador aporte las evidencias.
 
-Las Actions se fijan por SHA completo y las imágenes de base de datos por versión y digest. Las dependencias directas de npm son exactas y se comparan con el lockfile. Dependabot espera siete días para actualizaciones ordinarias de Composer/npm/Actions; las de seguridad de GitHub quedan fuera de esa espera. Documenta en el PR las excepciones de seguridad, avisos oficiales y pruebas. El validador local comprueba los anclajes y su coherencia; no consulta fechas de publicación ni certifica que no existan vulnerabilidades.
+Solo las ejecuciones correctas de `main` iniciadas por push o `workflow_dispatch` pueden publicar `docs/.vitepress/dist` en Pages tras superar el control. Las PR y las ejecuciones programadas no despliegan directamente. Laravel permanece local. Los jobs de compilación solo pueden leer el repositorio. Únicamente el despliegue de Pages recibe `pages:write` e `id-token:write`.
+
+Las Actions se fijan por SHA completo y las imágenes de base de datos por versión y digest. Las dependencias directas de npm son exactas y se comparan con el archivo de bloqueo. El validador local comprueba la coherencia de los anclajes. Las fechas de publicación y los avisos de seguridad requieren consultas independientes en línea.
 
 ## Anclajes revisados el 8 de diciembre de 2026
 

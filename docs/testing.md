@@ -1,8 +1,19 @@
 # Testing and CI/CD
 
+## Before installing dependencies
+
+Use the Node version in `.node-version`. For dependency changes, [check release dates](./contributing.md#dependabot-and-release-dates) first. Audit both complete dependency trees from the lockfiles, including development packages. In PowerShell use `npm.cmd`.
+
+```sh
+composer audit --locked --no-plugins --no-scripts
+npm audit --package-lock-only --audit-level=low
+```
+
+Run `composer install` and `npm ci` only after both audits succeed on the versions you intend to install. Stop on any known vulnerability, including low severity, or an unavailable audit service. Repeat the checks if either lockfile changes. A clean report covers advisories available at the time of the check.
+
 ## Supported profiles
 
-CI verifies PHP 8.4 and 8.5 with MySQL 8.4 LTS and MariaDB 11.8 LTS. SQLite is not part of this verification matrix. Install from `composer.lock` and `package-lock.json`; use the Node version in `.node-version`.
+CI verifies PHP 8.4 and 8.5 with MySQL 8.4 LTS and MariaDB 11.8 LTS. SQLite is not part of this verification matrix.
 
 ### Existing development database
 
@@ -30,7 +41,6 @@ Use `DB_CONNECTION=mariadb` for MariaDB. PowerShell uses `$env:NAME='value'` ass
 ## Browser checks
 
 ```sh
-npm ci
 npm run build
 npx --no-install playwright install chromium firefox webkit
 php scripts/test-browser-local.php --project=chromium --grep-invert @visual
@@ -57,11 +67,13 @@ The capture run never commits screenshots or deploys documentation. Its summary 
 
 ## Continuous verification and delivery
 
-PRs run configuration/translation checks, four PHP/database combinations, application and documentation builds, full-tree Composer/npm audits, and Chromium browser/visual checks. The daily schedule and `full_browsers=true` add Firefox, WebKit and touch. `Quality gate` fails if any dependency job fails, is cancelled or is skipped. Protect `main` with this stable check after its first successful run. Merge is manual.
+Both audits must pass before CI installs packages for PHP, builds or browser tests. PRs run configuration and translation checks, four PHP/database combinations, application and documentation builds, and Chromium browser and visual checks. Automated Dependabot updates, the daily schedule and `full_browsers=true` add Firefox, WebKit and touch.
 
-Only successful trusted `main` pushes or manual runs publish `docs/.vitepress/dist` to Pages, after the gate. PRs and scheduled runs cannot deploy. Laravel remains local. Build jobs have read-only repository access; only the Pages deployment receives `pages:write` and `id-token:write`.
+Protect `main` with `Quality gate` and `Work traceability`. A failed, cancelled or skipped prerequisite cannot satisfy the gate. Only [eligible Dependabot updates](./contributing.md#automatic-review) can merge automatically. On bot PRs, `Dependabot waiting` leaves the required quality check outstanding until the release window and audits allow installation. `Awaiting coordinator review` leaves traceability outstanding until a coordinator supplies evidence.
 
-Actions use full commit SHAs and database images use explicit versions and digests. npm direct dependencies are exact and checked against the lockfile. Dependabot waits seven days for ordinary Composer/npm/Actions updates; GitHub security updates bypass this cooldown. Record security exceptions, upstream advisories and validation evidence in the PR before accepting a younger release. The offline pin validator checks configuration consistency; it does not independently query release dates or certify absence of vulnerabilities.
+Only a successful push or `workflow_dispatch` run on trusted `main` can publish `docs/.vitepress/dist` to Pages after the gate. PRs and scheduled runs cannot deploy directly. Laravel remains local. Build jobs have read-only repository access. Only the Pages deployment receives `pages:write` and `id-token:write`.
+
+Actions use full commit SHAs and database images use explicit versions and digests. npm direct dependencies are exact and checked against the lockfile. The offline pin validator checks configuration consistency. Release dates and advisories require separate online checks.
 
 ## Pins reviewed on 8 December 2026
 
