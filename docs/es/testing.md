@@ -9,7 +9,7 @@ composer audit --locked --no-plugins --no-scripts
 npm audit --package-lock-only --audit-level=low
 ```
 
-Ejecuta `composer install` y `npm ci` solo cuando ambas auditorías sean satisfactorias para las versiones que vayas a instalar. Detente ante cualquier vulnerabilidad conocida, incluso de gravedad baja, o si un servicio de auditoría no está disponible. Repite los controles si cambia algún archivo de bloqueo. Un informe limpio cubre los avisos disponibles en el momento de la consulta.
+Ejecuta `python scripts/dependency_audit.py` en una rama limpia con los cambios confirmados y `origin/main` actualizado. El control audita ambos archivos de bloqueo y compara los avisos pendientes con la base. Instala con `composer install` y `npm ci` solo si el control es favorable y las fechas lo permiten. Repítelo tras cambiar los archivos y antes de aprobar la fusión. Los avisos heredados exigen revisión manual aunque la comparación sea favorable.
 
 ## Perfiles de base de datos
 
@@ -67,22 +67,22 @@ La captura de referencias no hace commits ni despliega documentación. Su check 
 
 ## Verificación y publicación
 
-Dependabot agrupa las actualizaciones de seguridad por separado para Composer y npm. Si los parches individuales dejan otros avisos pendientes, revisa las correcciones juntas en una rama coordinada. La instalación exige que ambos árboles completos de dependencias superen la auditoría.
+Dependabot agrupa las actualizaciones de seguridad por separado para Composer y npm. Una corrección puede publicarse durante el plazo de espera de otro paquete. Los siete días se aplican a las versiones modificadas. Superar CI con avisos heredados nunca autoriza la fusión automática.
 
 CI lee los informes JSON de Composer y npm antes de instalar paquetes para PHP, las compilaciones o las pruebas de navegador. Compara los avisos de la PR con los del commit base. Las mismas reglas se aplican a las PR de colaboradores y de Dependabot.
 
 | Resultado de la auditoría | Efecto en la PR |
 | --- | --- |
-| Al menos un aviso nuevo | El control falla. Corrige la dependencia y vuelve a ejecutar CI. |
-| Todos los avisos pendientes también afectan al commit base | La PR queda en espera de una corrección. CI no instala nada ni concede `Quality gate` hasta que se repita la validación. |
+| Un aviso nuevo o un paquete modificado con un aviso pendiente | El control falla. Corrige la dependencia y vuelve a ejecutar CI. |
+| Solo quedan avisos de la base en paquetes intactos | CI ejecuta todos los controles para actualizaciones parciales y otros cambios. Registra el riesgo pendiente y solicita aprobación manual para el SHA validado. |
 | Algún informe está incompleto | La instalación y la fusión quedan bloqueadas hasta superar ambas auditorías. |
 | Ambos informes están limpios | Se puede instalar cuando se cumplan los requisitos de antigüedad. |
 
-La auditoría diaria de `main` mantiene una sola issue de seguimiento creada por el bot. Si una auditoría sigue incompleta tras los reintentos, el workflow informa por separado del problema del servicio en esa misma issue y mantiene abiertos los avisos existentes. Las ejecuciones por push y `workflow_dispatch` fallan ante cualquier aviso o auditoría incompleta, lo que bloquea la publicación.
+La auditoría diaria de `main` mantiene una sola issue de seguimiento creada por el bot. Si una auditoría sigue incompleta tras los reintentos, el workflow informa por separado del problema del servicio en esa misma issue y mantiene abiertos los avisos existentes. En cada push se compara con el extremo anterior de la rama y en `workflow_dispatch` con el commit padre. Los avisos nuevos, los paquetes modificados con avisos pendientes y los informes incompletos bloquean la publicación. La ejecución diaria registra los avisos y ejecuta la matriz de pruebas cuando ambos informes están completos.
 
-El estado `Dependency audit pending` identifica una ejecución programada en espera o una PR de un colaborador que depende de una corrección en la rama base. Las PR del bot muestran `Dependabot waiting`. Ninguno de estos estados satisface `Quality gate`. Sigue las [instrucciones de reintento](./contributing.md#ci-revision-y-aprobacion) antes de integrar la PR.
+`Dependency audit pending` indica que la auditoría programada está incompleta. Las PR del bot en espera muestran `Dependabot waiting`. Ninguno de estos estados satisface `Quality gate`. Consulta las [instrucciones de reintento](./contributing.md#ci-revision-y-aprobacion).
 
-Tras superar ambas auditorías, las PR ejecutan cuatro combinaciones PHP/base de datos, compilaciones de aplicación y documentación, y pruebas funcionales y visuales con Chromium. CI también comprueba la configuración y las traducciones. Las PR de Dependabot, la ejecución diaria y `full_browsers=true` añaden Firefox, WebKit y pruebas táctiles.
+Tras superar la comparación, las PR ejecutan cuatro combinaciones PHP/base de datos, compilaciones de aplicación y documentación, y pruebas funcionales y visuales con Chromium. CI también comprueba la configuración y las traducciones. Las PR de Dependabot, la ejecución diaria y `full_browsers=true` añaden Firefox, WebKit y pruebas táctiles.
 
 Protege `main` con `Quality gate` y `Work traceability`. Si falla, se cancela o se omite una tarea obligatoria, el control queda sin superar. Solo las [actualizaciones de Dependabot que cumplen los requisitos](./contributing.md#revision-automatica) pueden integrarse automáticamente. En las PR del bot, `Awaiting coordinator review` deja la trazabilidad pendiente hasta que el coordinador aporte las evidencias.
 

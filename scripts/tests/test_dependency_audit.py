@@ -78,17 +78,72 @@ class AuditTests(unittest.TestCase):
         self.assertTrue(audit.audit("HEAD").clean)
         self.assertEqual(self.run.call_count, 4)
 
-    @patch.object(policy, "git", return_value="composer.lock")
+    @patch.object(audit, "git", return_value="composer.lock")
     @patch.object(policy, "audit")
-    def test_inherited_waits_new_fails_clean_proceeds(self, scan, git):
-        existing = audit.Report({"package@1 advisory"})
-        scan.side_effect = [existing, existing, audit.Report({"package@2 advisory"}), existing,
+    def test_partial_fix_proceeds_new_fails_incomplete_base_blocks(self, scan, git):
+        existing = audit.Report({"old"}, evidence={"old": {"unchanged"}})
+        before = audit.Report({"old", "fixed"}, evidence={"old": {"unchanged"}, "fixed": {"other"}})
+        scan.side_effect = [existing, before, audit.Report({"new"}, evidence={"new": {"other"}}), before,
                             audit.Report(), existing, audit.Report(unavailable={"composer"})]
-        self.assertEqual(policy.preflight(PR), "waiting")
+        self.assertEqual(policy.preflight(PR), "ready")
         with self.assertRaises(policy.WorkflowError):
             policy.preflight(PR)
         self.assertEqual(policy.preflight(PR), "ready")
-        self.assertEqual(policy.preflight(PR), "waiting")
+        with self.assertRaises(policy.WorkflowError):
+            policy.preflight(PR)
+
+    def test_changed_distribution_or_severity_is_not_inherited(self):
+        php = {**PHP, "advisories": {"a/b": [{"advisoryId": "PKSA-test", "severity": "low"}]}}
+        self.run.side_effect = [output(php, 1), output(JS)] * 3
+        before = audit.audit("base")
+        with patch.dict(LOCKS["composer.lock"]["packages-dev"][0], {"published-time": "updated"}):
+            self.assertTrue(audit.audit("HEAD").inherited_from(before))
+        with patch.dict(LOCKS["composer.lock"]["packages-dev"][0], dist={"reference": "changed"}):
+            self.assertFalse(audit.audit("HEAD").inherited_from(before))
+        php["advisories"]["a/b"][0]["severity"] = "high"
+        self.run.side_effect = [output(php, 1), output(JS)]
+        self.assertFalse(audit.audit("HEAD").inherited_from(before))
+
+    def test_npm_nested_copy_cannot_hide_behind_existing_version(self):
+        js = deepcopy(JS)
+        js["metadata"]["vulnerabilities"].update(low=1, total=1)
+        paths = ["node_modules/a"]
+        js["vulnerabilities"]["a"] = {"nodes": paths, "via": [{"source": 123}]}
+        self.run.side_effect = [output(PHP), output(js, 1)]
+        before = audit.audit("base")
+        paths.append("node_modules/b/node_modules/a")
+        with patch.dict(LOCKS["package-lock.json"]["packages"], {paths[-1]: {"version": "1.0.0"}}):
+            self.run.side_effect = [output(PHP), output(js, 1)]
+            self.assertFalse(audit.audit("HEAD").inherited_from(before))
+
+    def test_fixing_one_copy_may_reduce_aggregate_npm_severity(self):
+        js = deepcopy(JS)
+        js["metadata"]["vulnerabilities"].update(high=1, total=1)
+        item = {"nodes": ["node_modules/a", "node_modules/b/node_modules/a"], "severity": "high",
+                "via": [{"source": 1, "severity": "high"}, {"source": 2, "severity": "low"}]}
+        js["vulnerabilities"]["a"] = item
+        with patch.dict(LOCKS["package-lock.json"]["packages"], {item["nodes"][1]: {"version": "2.0.0"}}):
+            self.run.side_effect = [output(PHP), output(js, 1)]
+            before = audit.audit("base")
+        item.update(severity="low", nodes=item["nodes"][:1], via=item["via"][1:])
+        js["metadata"]["vulnerabilities"].update(high=0, low=1)
+        self.run.side_effect = [output(PHP), output(js, 1)]
+        self.assertTrue(audit.audit("HEAD").inherited_from(before))
+
+    @patch.object(audit, "git", return_value="")
+    @patch.object(policy, "audit", return_value=audit.Report({"old"}, evidence={"old": {"same"}}))
+    def test_unrelated_changes_daily_tracking_and_delivery(self, scan, git):
+        self.assertEqual(policy.preflight(PR), "ready")
+        self.assertEqual(policy.preflight(None, previous="previous"), "ready")
+        git.assert_called_with("diff", "--name-only", "previous", "HEAD", "--", *audit.FILES)
+        self.assertEqual(policy.preflight(None), "ready")
+        git.assert_called_with("diff", "--name-only", "HEAD^", "HEAD", "--", *audit.FILES)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "report")
+            with patch.dict(os.environ, GITHUB_OUTPUT=str(path)):
+                self.assertEqual(policy.preflight(None, scheduled=True), "ready")
+            self.assertEqual(json.loads(path.read_text().removeprefix("report="))["findings"], ["old"])
+        self.assertEqual(scan.call_count, 4)
 
     @patch.object(policy, "audit", return_value=audit.Report({"finding"}, {"npm"}))
     def test_daily_run_tracks_findings_but_delivery_is_blocked(self, scan):

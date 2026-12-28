@@ -22,7 +22,8 @@ def reconcile(hub, findings, unavailable):
         if issue and issue["state"] == "open":
             hub.api(f"{API}/issues/{issue['number']}", {"state": "closed"}, "PATCH")
         return
-    lines = [MARKER, "", "Installation is paused. Review the [scheduled checks]"
+    status = "Installation is paused." if unavailable else "Advisories remain open. Automatic merge requires clean audits."
+    lines = [MARKER, "", status + " Review the [scheduled checks]"
              f"(https://github.com/{REPO}/actions/workflows/deploy.yml) and the affected dependency PRs."]
     if unavailable:
         lines.extend(["", "## Incomplete checks", "", *[f"- {s}" for s in sorted(unavailable)],

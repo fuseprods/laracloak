@@ -9,7 +9,7 @@ composer audit --locked --no-plugins --no-scripts
 npm audit --package-lock-only --audit-level=low
 ```
 
-Run `composer install` and `npm ci` only after both audits succeed on the versions you intend to install. Stop on any known vulnerability, including low severity, or an unavailable audit service. Repeat the checks if either lockfile changes. A clean report covers advisories available at the time of the check.
+Run `python scripts/dependency_audit.py` on a clean, committed branch after fetching `origin/main`. It checks both lockfiles and compares outstanding advisories against the base. Install with `composer install` and `npm ci` only if this check passes and release dates allow it. Repeat after changing either lockfile and before approval. An inherited advisory requires manual review even when the comparison passes.
 
 ## Supported profiles
 
@@ -67,22 +67,22 @@ The capture run never commits screenshots or deploys documentation. Its summary 
 
 ## Continuous verification and delivery
 
-CI reads the JSON reports from Composer and npm before installing any packages for PHP, builds or browser tests. It compares PR findings with the base commit. The same rules apply to human and Dependabot PRs.
+CI reads the JSON reports from Composer and npm before installing any packages for PHP, builds or browser tests. It compares PR findings with the base commit. Human and Dependabot PRs use the same comparison.
 
 | Audit result | Effect on the PR |
 | --- | --- |
-| At least one new advisory | The check fails. Fix the dependency and run CI again. |
-| All remaining findings also affect the base commit | The PR waits for a fix. CI installs nothing and withholds `Quality gate` until revalidation. |
+| A new advisory or a change to an affected package with an outstanding advisory | The check fails. Fix the dependency and run CI again. |
+| Only existing advisories on unchanged packages | CI runs the full checks for partial updates and unrelated changes. Record the remaining risks and obtain manual approval for the tested SHA. |
 | Either report is incomplete | Installation and merge stay blocked until both audits complete successfully. |
 | Both reports are clean | Installation can proceed once release age requirements are met. |
 
-The daily audit on `main` maintains one tracking issue owned by the automation bot. If an audit remains incomplete after retries, the workflow reports the problem separately in that issue and keeps existing findings open. Push and `workflow_dispatch` runs fail on any finding or incomplete audit, blocking deployment.
+The daily audit on `main` maintains one tracking issue owned by the automation bot. If an audit remains incomplete after retries, the workflow reports the problem separately in that issue and keeps existing findings open. Pushes compare against the previous tip and dispatched deliveries against the parent commit. New findings, changed affected packages and incomplete audits block deployment. The daily scan reports outstanding advisories while continuing the test matrix when both scans complete.
 
-Dependabot groups security updates separately for Composer and npm. If individual fixes still leave other advisories open, review the fixes together on a coordinated branch. Installation requires both complete dependency trees to pass.
+Dependabot groups security updates separately for Composer and npm. A fix can ship independently of another package’s cooldown. The seven-day wait applies to changed releases. Passing CI with inherited advisories never authorizes automatic merging.
 
-Look for `Dependency audit pending` on a scheduled run or on a human PR waiting for a fix on the base branch. Bot PRs show `Dependabot waiting`. Neither status satisfies `Quality gate`. Follow the [retry instructions](./contributing.md#ci-review-and-approval) before merging.
+Look for `Dependency audit pending` when the scheduled audit is incomplete. Bot PRs show `Dependabot waiting`. Neither status satisfies `Quality gate`. Follow the [retry instructions](./contributing.md#ci-review-and-approval) before merging.
 
-After both audits pass, PRs run four PHP/database combinations, application and documentation builds, and Chromium browser and visual checks. CI also checks configuration and translations. Dependabot PRs, the daily schedule and `full_browsers=true` add Firefox, WebKit and touch.
+After the comparison passes, PRs run four PHP/database combinations, application and documentation builds, and Chromium browser and visual checks. CI also checks configuration and translations. Dependabot PRs, the daily schedule and `full_browsers=true` add Firefox, WebKit and touch.
 
 Protect `main` with `Quality gate` and `Work traceability`. A failed, cancelled or skipped prerequisite cannot satisfy the gate. Only [eligible Dependabot updates](./contributing.md#automatic-review) can merge automatically. On bot PRs, `Awaiting coordinator review` leaves traceability outstanding until a coordinator supplies evidence.
 

@@ -6,6 +6,7 @@ import subprocess
 from urllib.error import URLError
 
 from dependabot_policy import REPO, RULES, audit, eligible, ready, current_checks
+from dependency_audit import classify
 from workflow import GitHub, WorkflowError, git, is_dependabot
 
 API = "repos/" + REPO
@@ -85,7 +86,14 @@ def process(hub, number, base):
         return False
     if not waiting and pr["mergeable_state"] != "clean":
         return False
-    if not ready(base, sha, datetime.now(timezone.utc)) or not audit(sha).clean:
+    decision = (classify(audit(sha), base, sha, scan=audit)
+                if ready(base, sha, datetime.now(timezone.utc)) else "cooldown")
+    if decision == "inherited":
+        if waiting:
+            retry(hub, waiting, sha)
+        print(f"PR #{number} needs manual approval for inherited advisories.")
+        return False
+    if decision != "clean":
         print(f"PR #{number} still waiting for the release window or a clean audit.")
         if gate and gate["state"] == "SUCCESS":
             retry(hub, gate, sha, invalidate=True)

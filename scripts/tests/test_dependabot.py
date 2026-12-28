@@ -44,6 +44,20 @@ class PolicyTests(unittest.TestCase):
                 patch.object(policy, "changes", return_value=[change]):
             self.assertEqual(policy.route(self.event, self.hub), "automatic")
 
+    @patch.object(policy, "GitHub")
+    @patch.object(policy, "ready", return_value=True)
+    @patch.object(policy, "audit", return_value=Report({"old"}, evidence={"old": {"same"}}))
+    @patch("dependency_audit.git", return_value="package-lock.json")
+    def test_eligible_bot_needs_current_manual_evidence_for_inherited_risk(self, git, scan, ready, hub):
+        hub.return_value.api.return_value = self.pr
+        self.assertEqual(policy.preflight(PR), "review")
+        for sha, decision in ((BASE, "review"), (HEAD, "ready")):
+            self.pr["body"] = ('<!-- laracloak-workflow\n{"validation":{"sha":"' + sha + '"}}\n-->')
+            self.assertEqual(policy.preflight(PR), decision)
+        self.pr["head"]["sha"] = "c" * 40
+        with self.assertRaises(policy.WorkflowError):
+            policy.preflight(PR)
+
     def test_human_fork_stale_head_and_coordinator_metadata(self):
         self.event["pull_request"]["user"]["login"] = "human"
         self.assertEqual(policy.route(self.event, self.hub), "manual")
@@ -148,6 +162,19 @@ class MergeTests(unittest.TestCase):
         self.hub.api.side_effect = [PR, {**PR, "head": {"sha": "c" * 40}}]
         self.assertFalse(merge.process(self.hub, 45, BASE))
         self.assertEqual(self.hub.api.call_count, 3)
+
+    @patch("dependency_audit.git", return_value="composer.lock")
+    @patch.object(merge, "retry")
+    def test_inherited_advisories_allow_validation_but_never_automatic_merge(self, retry, git):
+        report = Report({"old"}, evidence={"old": {"same"}})
+        self.audit.return_value = report
+        self.hub.api.return_value = PR
+        self.assertFalse(merge.process(self.hub, 45, BASE))
+        retry.assert_not_called()
+        self.current_checks.return_value = [WAIT]
+        self.assertFalse(merge.process(self.hub, 45, BASE))
+        retry.assert_called_once_with(self.hub, WAIT, HEAD)
+        self.assertEqual(self.hub.api.call_count, 2)
 
     def test_waiting_run_retried_only_on_matching_sha(self):
         self.current_checks.return_value = [WAIT]

@@ -10,8 +10,8 @@ from urllib.parse import quote
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from workflow import CONFIG, COOLDOWN, GitHub, WorkflowError, git, is_dependabot
-from dependency_audit import audit, FILES
+from workflow import CONFIG, COOLDOWN, GitHub, WorkflowError, git, is_dependabot, metadata
+from dependency_audit import audit, classify
 
 RULES = json.loads(CONFIG.read_text(encoding="utf-8"))
 REPO = RULES["repository"]
@@ -153,7 +153,7 @@ def current_checks(hub, number):
     return json.loads(result.stdout)
 
 
-def preflight(pr, scheduled=False):
+def preflight(pr, scheduled=False, previous=None):
     bot = pr and is_dependabot(pr, RULES)
     try:
         if bot and not ready(pr["base"]["sha"], "HEAD", datetime.now(timezone.utc)):
@@ -167,25 +167,32 @@ def preflight(pr, scheduled=False):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             data = {"findings": sorted(report.findings), "unavailable": sorted(report.unavailable)}
             print("report=" + json.dumps(data), file=output)
-    if report.clean:
-        return "ready"
-    if report.unavailable:
-        print("::warning::Incomplete audit. Installation paused until both registries can be checked.")
-        if not scheduled and not bot:
-            raise WorkflowError("Retry after audit service recovery.")
-    if pr and report.findings:
-        base = pr["base"]["sha"]
-        if git("diff", "--name-only", base, "HEAD", "--", *FILES):
-            before = audit(base)
-            if before.unavailable:
-                print("::warning::Incomplete base audit. Unable to classify findings.")
-                return "waiting"
-            if report.findings - before.findings:
-                raise WorkflowError("The PR introduces dependency findings. Review the affected versions.")
-        print("::warning::Findings inherited from the base branch. Installation and merge remain blocked.")
-    if pr or scheduled:
-        return "waiting"
-    raise WorkflowError("Delivery blocked by dependency findings.")
+    # A scheduled scan inventories main itself. Pushes compare the actual
+    # previous tip, and a dispatched squash delivery compares its parent.
+    base = pr["base"]["sha"] if pr else ("HEAD" if scheduled else previous or "HEAD^")
+    decision = classify(report, base, "HEAD", scan=audit)
+    if decision == "incomplete":
+        print("::warning::Incomplete audit. Installation paused until both trees can be verified.")
+        if scheduled or bot:
+            return "waiting"
+        raise WorkflowError("Retry after audit service recovery.")
+    if decision == "blocked":
+        raise WorkflowError("New or changed dependency finding. Review the affected packages.")
+    if decision == "inherited":
+        print("::warning::Outstanding advisories on unchanged packages. Automatic merge is disabled.")
+        if bot:
+            # Reruns keep the original event body. Read the current coordinator
+            # evidence instead. Work traceability validates it independently.
+            current = GitHub(RULES).api(f"repos/{REPO}/pulls/{pr['number']}")
+            if current["head"]["sha"] != pr["head"]["sha"]:
+                raise WorkflowError("Stale Dependabot event.")
+            try:
+                validation = metadata(current.get("body")).get("validation")
+            except WorkflowError:
+                return "review"
+            if not isinstance(validation, dict) or validation.get("sha") != pr["head"]["sha"]:
+                return "review"
+    return "ready"
 
 
 def main(action):
@@ -193,7 +200,8 @@ def main(action):
     if action == "route":
         decision = route(event, GitHub(RULES))
     elif action == "preflight":
-        decision = preflight(event.get("pull_request"), os.environ["GITHUB_EVENT_NAME"] == "schedule")
+        decision = preflight(event.get("pull_request"), os.environ["GITHUB_EVENT_NAME"] == "schedule",
+                             event.get("before"))
         if decision == "waiting" and event.get("pull_request"):
             checks = current_checks(GitHub(RULES), event["pull_request"]["number"])
             if any(c["name"] == "Quality gate" and c["state"] == "SUCCESS" for c in checks):

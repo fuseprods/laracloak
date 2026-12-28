@@ -23,6 +23,14 @@ COMMANDS = {
 class Report:
     findings: set[str] = field(default_factory=set)
     unavailable: set[str] = field(default_factory=set)
+    # Match the exact locked entry and location, including nested npm copies.
+    evidence: dict = field(default_factory=dict)
+
+    def inherited_from(self, before):
+        return (not self.unavailable and not before.unavailable
+                and self.findings <= before.findings
+                and all(self.evidence.get(key) and self.evidence[key] <= before.evidence.get(key, set())
+                        for key in self.findings))
 
     @property
     def clean(self):
@@ -33,8 +41,9 @@ class Report:
         return lines + sorted(self.findings)
 
 
-def composer_findings(data, lock):
-    versions = {p["name"]: p["version"] for p in lock["packages"] + lock["packages-dev"]}
+def composer_findings(data, lock, details=None):
+    packages = {p["name"]: (section, p) for section in ("packages", "packages-dev") for p in lock[section]}
+    versions = {name: p["version"] for name, (_, p) in packages.items()}
     if data.get("unreachable-repositories") or data.get("ignored-advisories"):
         raise ValueError()
     advisories = data["advisories"]
@@ -47,7 +56,16 @@ def composer_findings(data, lock):
         if not isinstance(items, list) or not items:
             raise ValueError()
         for item in items:
-            found.add(f"composer {name}@{versions[name]} {item['advisoryId']}")
+            key = f"composer {name}@{versions[name]} {item['advisoryId']}"
+            if (key in found or item.get("packageName", name) != name
+                    or not isinstance(item["advisoryId"], str) or not item["advisoryId"]):
+                raise ValueError()
+            found.add(key)
+            if details is not None:
+                section, entry = packages[name]
+                locked = {k: v for k, v in entry.items() if k != "published-time"}
+                details[key] = {json.dumps([section, locked, item.get("severity"), item.get("affectedVersions")],
+                                           sort_keys=True)}
     for key in ("abandoned", "filter", "cooldown"):
         entries = data[key]
         if entries == []:
@@ -55,13 +73,13 @@ def composer_findings(data, lock):
         if not isinstance(entries, dict):
             raise ValueError()
         for name in entries:
-            found.add(f"composer {name}${versions[name]} {key}")
+            found.add(f"composer {name}@{versions[name]} {key}")
     if data.get("malware"):
         raise ValueError()
     return found
 
 
-def npm_findings(data, lock):
+def npm_findings(data, lock, details=None):
     vulnerabilities = data["vulnerabilities"]
     counts = data["metadata"]["vulnerabilities"]
     buckets = [counts[k] for k in ("info", "low", "moderate", "high", "critical")]
@@ -79,7 +97,12 @@ def npm_findings(data, lock):
             version = lock["packages"][path]["version"]
             for via in item["via"]:
                 source = via["source"] if isinstance(via, dict) else via
-                found.add(f"npm {name}@{version} via {source}")
+                key = f"npm {name}@{version} via {source}"
+                found.add(key)
+                if details is not None:
+                    # The aggregate severity can fall when a different copy is fixed.
+                    details.setdefault(key, set()).add(json.dumps(
+                        [path, lock["packages"][path], via], sort_keys=True))
     return found
 
 
@@ -94,16 +117,16 @@ def scan(tool, directory, lock):
     data = json.loads(result.stdout)
     if not isinstance(data, dict) or data.get("error"):
         raise ValueError()
-    parse = composer_findings if tool == "composer" else npm_findings
-    findings = parse(data, lock)
+    details = {}
+    findings = composer_findings(data, lock, details) if tool == "composer" else npm_findings(data, lock, details)
     if result.returncode not in (0, 1) or (result.returncode and not findings):
         raise ValueError()
     if any(not re.fullmatch(r"[a-zA-Z0-9_@/ .:+~-]{1,300}", item) for item in findings):
         raise ValueError()
-    return findings
+    return findings, details
 
 
-def audit(ref):
+def audit(ref, *, display=True):
     report = Report()
     with tempfile.TemporaryDirectory() as directory:
         for path in FILES:
@@ -112,13 +135,44 @@ def audit(ref):
             lock = json.loads(Path(directory, filename).read_text(encoding="utf-8"))
             for attempt in range(2):
                 try:
-                    report.findings.update(scan(tool, directory, lock))
+                    findings, details = scan(tool, directory, lock)
+                    report.findings.update(findings)
+                    report.evidence.update(details)
                     break
-                except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+                except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired):
                     if attempt:
                         report.unavailable.add(tool)
                     else:
                         time.sleep(2)
-    for line in report.summary():
-        print(line)
+    if display:
+        for line in report.summary():
+            print(line)
     return report
+
+
+def classify(report, base, head, *, scan=audit):
+    """Compare two complete scans. Never treat missing data as an inherited finding."""
+    if report.unavailable:
+        return "incomplete"
+    if report.clean:
+        return "clean"
+    if report.findings != report.evidence.keys():
+        return "blocked"  # Non-advisory policy failures cannot be waived.
+    if base == head or not git("diff", "--name-only", base, head, "--", *FILES):
+        return "inherited"
+    before = scan(base, display=False)
+    if before.unavailable:
+        return "incomplete"
+    return "inherited" if report.inherited_from(before) else "blocked"
+
+
+if __name__ == "__main__":
+    if git("status", "--porcelain", "--", *FILES):
+        raise SystemExit("Commit the dependency files before auditing HEAD.")
+    decision = classify(audit("HEAD"), "origin/main", "HEAD")
+    if decision == "inherited":
+        print("Inherited advisories on unchanged packages. Manual approval required.")
+    elif decision != "clean":
+        raise SystemExit("Dependency audit blocked installation: " + decision)
+    else:
+        print("Both lockfile audits are clean.")
