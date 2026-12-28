@@ -11,6 +11,8 @@ Laracloak renders forms and dashboards in Blade and proxies authenticated reques
 
 ## Skills and review
 
+The only automated delivery exception is the scheduled GitHub workflow for verified, signed Dependabot patch/minor updates described in `docs/contributing.md`. The PR and full CI replace the issue, Project, local evidence and per-SHA user approval only in that workflow. Both protected checks, seven full days, clean audits and a fresh SHA check remain mandatory. Agents and human coordinators follow the manual process below.
+
 - For every repository-changing task, start with `laracloak-delivery-workflow`. Before implementation, create/reuse an issue and verify it is classified in the repository-linked Project. Read-only questions need no issue. If GitHub is unavailable, investigate and wait before editing.
 - Use `laracloak-github-workflow` for tracking, branches, PRs and delivery; `laracloak-validation` for final-SHA local evidence and GitHub checks; `laracloak-documentation-workflow` for documentation impact and EN/ES parity. See `docs/contributing.md` and `.github/laracloak-workflow.json`.
 - Use `laracloak-proxy-security` for proxy, credential and authorization changes.

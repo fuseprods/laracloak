@@ -1,8 +1,19 @@
 # Pruebas y CI/CD
 
+## Antes de instalar dependencias
+
+Usa la versión de Node indicada en `.node-version`. Si cambian las dependencias, [comprueba primero las fechas de publicación](./contributing.md#dependabot-y-fechas-de-publicacion). Audita ambos árboles completos desde los archivos de bloqueo, incluidos los paquetes de desarrollo. En PowerShell usa `npm.cmd`.
+
+```sh
+composer audit --locked --no-plugins --no-scripts
+npm audit --package-lock-only --audit-level=low
+```
+
+Ejecuta `python scripts/dependency_audit.py` en una rama limpia con los cambios confirmados y `origin/main` actualizado. El control audita ambos archivos de bloqueo y compara los avisos pendientes con la base. Instala con `composer install` y `npm ci` solo si el control es favorable y las fechas lo permiten. Repítelo tras cambiar los archivos y antes de aprobar la fusión. Los avisos heredados exigen revisión manual aunque la comparación sea favorable.
+
 ## Perfiles de base de datos
 
-El CI comprueba PHP 8.4 y 8.5 con MySQL 8.4 LTS y MariaDB 11.8 LTS. SQLite queda fuera de esta matriz. Instala desde los lockfiles de Composer y npm y usa la versión de Node indicada en `.node-version`.
+El CI comprueba PHP 8.4 y 8.5 con MySQL 8.4 LTS y MariaDB 11.8 LTS. SQLite queda fuera de esta matriz.
 
 ### Base de desarrollo existente
 
@@ -30,7 +41,6 @@ Para MariaDB utiliza `DB_CONNECTION=mariadb`. En PowerShell asigna variables con
 ## Pruebas de navegador
 
 ```sh
-npm ci
 npm run build
 npx --no-install playwright install chromium firefox webkit
 php scripts/test-browser-local.php --project=chromium --grep-invert @visual
@@ -57,11 +67,28 @@ La captura de referencias no hace commits ni despliega documentación. Su check 
 
 ## Verificación y publicación
 
-Los PR ejecutan validaciones de configuración/traducciones, cuatro combinaciones PHP/base de datos, compilaciones de aplicación y documentación, auditorías completas de Composer/npm y pruebas Chromium funcionales y visuales. La ejecución diaria y `full_browsers=true` añaden Firefox, WebKit y táctil. `Quality gate` falla si cualquier job necesario falla, se cancela o se omite. Protege `main` con ese check estable tras su primer resultado correcto. La fusión es manual.
+Dependabot agrupa las actualizaciones de seguridad por separado para Composer y npm. Una corrección puede publicarse durante el plazo de espera de otro paquete. Los siete días se aplican a las versiones modificadas. Superar CI con avisos heredados nunca autoriza la fusión automática.
 
-Solo los pushes o ejecuciones manuales correctos de `main` publican `docs/.vitepress/dist` en Pages después del gate. Los PR y las ejecuciones programadas no despliegan. Laravel permanece local. Los jobs de compilación solo pueden leer el repositorio. Únicamente el despliegue de Pages recibe `pages:write` e `id-token:write`.
+CI lee los informes JSON de Composer y npm antes de instalar paquetes para PHP, las compilaciones o las pruebas de navegador. Compara los avisos de la PR con los del commit base. Las mismas reglas se aplican a las PR de colaboradores y de Dependabot.
 
-Las Actions se fijan por SHA completo y las imágenes de base de datos por versión y digest. Las dependencias directas de npm son exactas y se comparan con el lockfile. Dependabot espera siete días para actualizaciones ordinarias de Composer/npm/Actions; las de seguridad de GitHub quedan fuera de esa espera. Documenta en el PR las excepciones de seguridad, avisos oficiales y pruebas. El validador local comprueba los anclajes y su coherencia; no consulta fechas de publicación ni certifica que no existan vulnerabilidades.
+| Resultado de la auditoría | Efecto en la PR |
+| --- | --- |
+| Un aviso nuevo o un paquete modificado con un aviso pendiente | El control falla. Corrige la dependencia y vuelve a ejecutar CI. |
+| Solo quedan avisos de la base en paquetes intactos | CI ejecuta todos los controles para actualizaciones parciales y otros cambios. Registra el riesgo pendiente y solicita aprobación manual para el SHA validado. |
+| Algún informe está incompleto | La instalación y la fusión quedan bloqueadas hasta superar ambas auditorías. |
+| Ambos informes están limpios | Se puede instalar cuando se cumplan los requisitos de antigüedad. |
+
+La auditoría diaria de `main` mantiene una sola issue de seguimiento creada por el bot. Si una auditoría sigue incompleta tras los reintentos, el workflow informa por separado del problema del servicio en esa misma issue y mantiene abiertos los avisos existentes. En cada push se compara con el extremo anterior de la rama y en `workflow_dispatch` con el commit padre. Los avisos nuevos, los paquetes modificados con avisos pendientes y los informes incompletos bloquean la publicación. La ejecución diaria registra los avisos y ejecuta la matriz de pruebas cuando ambos informes están completos.
+
+`Dependency audit pending` indica que la auditoría programada está incompleta. Las PR del bot en espera muestran `Dependabot waiting`. Ninguno de estos estados satisface `Quality gate`. Consulta las [instrucciones de reintento](./contributing.md#ci-revision-y-aprobacion).
+
+Tras superar la comparación, las PR ejecutan cuatro combinaciones PHP/base de datos, compilaciones de aplicación y documentación, y pruebas funcionales y visuales con Chromium. CI también comprueba la configuración y las traducciones. Las PR de Dependabot, la ejecución diaria y `full_browsers=true` añaden Firefox, WebKit y pruebas táctiles.
+
+Protege `main` con `Quality gate` y `Work traceability`. Si falla, se cancela o se omite una tarea obligatoria, el control queda sin superar. Solo las [actualizaciones de Dependabot que cumplen los requisitos](./contributing.md#revision-automatica) pueden integrarse automáticamente. En las PR del bot, `Awaiting coordinator review` deja la trazabilidad pendiente hasta que el coordinador aporte las evidencias.
+
+Solo las ejecuciones correctas de `main` iniciadas por push o `workflow_dispatch` pueden publicar `docs/.vitepress/dist` en Pages tras superar el control. Las PR y las ejecuciones programadas no despliegan directamente. Laravel permanece local. Los jobs de compilación solo pueden leer el repositorio. Únicamente el despliegue de Pages recibe `pages:write` e `id-token:write`.
+
+Las Actions se fijan por SHA completo y las imágenes de base de datos por versión y digest. Las dependencias directas de npm son exactas y se comparan con el archivo de bloqueo. El validador local comprueba la coherencia de los anclajes. Las fechas de publicación y los avisos de seguridad requieren consultas independientes en línea.
 
 ## Anclajes revisados el 8 de diciembre de 2026
 

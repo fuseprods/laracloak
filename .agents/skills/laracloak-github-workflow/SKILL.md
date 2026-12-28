@@ -3,6 +3,8 @@ name: laracloak-github-workflow
 description: Register Laracloak issues in the Project, manage task branches and PR states, and verify approved delivery cleanup.
 ---
 
+The scheduled GitHub job alone may squash eligible signed Dependabot patch/minor PRs under docs/contributing.md. That path uses the PR and full CI as its record, with both required checks, seven full days, clean audits and a fresh head check. All coordinator operations below retain manual review and approval.
+
 Use within `laracloak-delivery-workflow`. Read `docs/contributing.md` for helper commands and the repository workflow JSON for identity and conventions.
 
 Prefer the connected GitHub tools when sufficient. When a capability is unavailable, use an already-authorized GitHub CLI with repository/Project access. A network/sandbox failure does not prove invalid credentials; diagnose connectivity separately from a real 401/403. Do not retry through another tool after a user rejection. Do not print tokens or request personal credentials for CI.
