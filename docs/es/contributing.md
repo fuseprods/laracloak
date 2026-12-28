@@ -115,6 +115,8 @@ Los [avisos heredados en paquetes intactos](./testing.md#verificacion-y-publicac
 
 Cuando CI muestra `Manual review required for inherited advisories`, se ejecutan las pruebas y queda pendiente el control obligatorio `Quality gate`. Adjunta las evidencias del coordinador para el SHA actual y repite el flujo de verificación. La nueva ejecución comprueba el cuerpo actualizado de la PR. Revisa el riesgo pendiente antes de aprobar la fusión.
 
+Si aparece un aviso después de un control favorable de Dependabot, el proceso programado solicita otra validación. Si el resultado verde anterior sigue visible, el nuevo control falla expresamente para impedir que se reutilice. El bot evita repetir ese fallo mientras los avisos heredados esperan revisión.
+
 El proceso diario reintenta las PR de Dependabot en espera cuando se cumple el plazo y la comparación permite validar. GitHub permite reintentos durante los 30 días posteriores a la ejecución original. Después, genera una ejecución nueva mediante un commit o un rebase. Investiga los fallos de las pruebas antes de reintentarlas.
 
 La revisión manual exige pruebas locales pertinentes **y** verificación en GitHub. Explica una prueba local bloqueada y obtén una excepción explícita del usuario, registrando motivo y límites en la PR. Mantén los controles obligatorios. CI comprueba la coherencia de los metadatos. Los revisores independientes evalúan comportamiento y cobertura.

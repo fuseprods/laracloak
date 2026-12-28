@@ -119,7 +119,7 @@ jobs:
 
   php:
     needs: preflight
-    if: needs.preflight.outputs.decision == 'ready' || needs.preflight.outputs.decision == 'review'
+    if: contains(fromJSON('["ready","review","revalidate"]'), needs.preflight.outputs.decision)
     name: PHP ${{ matrix.php }} / ${{ matrix.database.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -175,7 +175,7 @@ jobs:
 
   frontend:
     needs: preflight
-    if: needs.preflight.outputs.decision == 'ready' || needs.preflight.outputs.decision == 'review'
+    if: contains(fromJSON('["ready","review","revalidate"]'), needs.preflight.outputs.decision)
     name: Application and documentation builds
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -203,7 +203,7 @@ jobs:
 
   browser:
     needs: preflight
-    if: needs.preflight.outputs.decision == 'ready' || needs.preflight.outputs.decision == 'review'
+    if: contains(fromJSON('["ready","review","revalidate"]'), needs.preflight.outputs.decision)
     name: Browser / ${{ matrix.project }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -296,9 +296,9 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Invalidate previous dependency approval
-        if: needs.preflight.outputs.decision == 'invalidate'
+        if: needs.preflight.outputs.decision == 'invalidate' || needs.preflight.outputs.decision == 'revalidate'
         run: |
-          echo "::error::Dependency checks no longer pass for this commit. Revalidation required."
+          echo "::error::An earlier approval is stale. Review the dependency findings and supply current evidence before retrying."
           exit 1
       - name: Require every verification job
         env:

@@ -195,6 +195,14 @@ def preflight(pr, scheduled=False, previous=None):
     return "ready"
 
 
+def protect_previous_gate(decision, pr):
+    if pr and decision in ("waiting", "review"):
+        checks = current_checks(GitHub(RULES), pr["number"])
+        if any(c["name"] == "Quality gate" and c["state"] == "SUCCESS" for c in checks):
+            return "invalidate" if decision == "waiting" else "revalidate"
+    return decision
+
+
 def main(action):
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     if action == "route":
@@ -202,10 +210,7 @@ def main(action):
     elif action == "preflight":
         decision = preflight(event.get("pull_request"), os.environ["GITHUB_EVENT_NAME"] == "schedule",
                              event.get("before"))
-        if decision == "waiting" and event.get("pull_request"):
-            checks = current_checks(GitHub(RULES), event["pull_request"]["number"])
-            if any(c["name"] == "Quality gate" and c["state"] == "SUCCESS" for c in checks):
-                decision = "invalidate"
+        decision = protect_previous_gate(decision, event.get("pull_request"))
     else:
         raise WorkflowError("Unknown operation.")
     print("Dependency decision:", decision)

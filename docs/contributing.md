@@ -115,6 +115,8 @@ If a bot branch predates these commands, have Dependabot rebase it on the update
 
 When CI reports `Manual review required for inherited advisories`, the tests run and the required `Quality gate` remains pending. Attach coordinator evidence for the current SHA, then rerun the verification workflow. The rerun checks the updated PR body. Review the residual risk before approving the merge.
 
+If a new advisory appears after a successful Dependabot check, the scheduled job requests revalidation. A previous green gate still visible during the rerun is explicitly failed to prevent reuse. The bot does not keep retrying that failure while inherited advisories await review.
+
 The daily job retries waiting Dependabot PRs once release age and the audit comparison allow validation. GitHub allows reruns for 30 days after the original run. After that, trigger a fresh run with a new commit or rebase. Investigate test failures before retrying.
 
 Manual review requires relevant local checks **and** GitHub verification. Explain a blocked local check and obtain an explicit user-approved exception, recording its reason and limits in the PR. Keep required checks intact. CI checks metadata consistency. Independent reviewers assess behavior and coverage.

@@ -89,7 +89,9 @@ def process(hub, number, base):
     decision = (classify(audit(sha), base, sha, scan=audit)
                 if ready(base, sha, datetime.now(timezone.utc)) else "cooldown")
     if decision == "inherited":
-        if waiting:
+        if gate and gate["state"] == "SUCCESS":
+            retry(hub, gate, sha, invalidate=True)
+        elif waiting and not gate:
             retry(hub, waiting, sha)
         print(f"PR #{number} needs manual approval for inherited advisories.")
         return False

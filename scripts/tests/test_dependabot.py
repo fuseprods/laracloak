@@ -45,6 +45,15 @@ class PolicyTests(unittest.TestCase):
             self.assertEqual(policy.route(self.event, self.hub), "automatic")
 
     @patch.object(policy, "GitHub")
+    @patch.object(policy, "current_checks", return_value=CHECKS)
+    def test_only_a_previous_success_requires_revocation(self, current, hub):
+        self.assertEqual(policy.protect_previous_gate("review", PR), "revalidate")
+        self.assertEqual(policy.protect_previous_gate("waiting", PR), "invalidate")
+        self.assertEqual(policy.protect_previous_gate("ready", PR), "ready")
+        current.return_value = []
+        self.assertEqual(policy.protect_previous_gate("review", PR), "review")
+
+    @patch.object(policy, "GitHub")
     @patch.object(policy, "ready", return_value=True)
     @patch.object(policy, "audit", return_value=Report({"old"}, evidence={"old": {"same"}}))
     @patch("dependency_audit.git", return_value="package-lock.json")
@@ -170,11 +179,15 @@ class MergeTests(unittest.TestCase):
         self.audit.return_value = report
         self.hub.api.return_value = PR
         self.assertFalse(merge.process(self.hub, 45, BASE))
+        retry.assert_called_once_with(self.hub, CHECKS[0], HEAD, invalidate=True)
+        retry.reset_mock()
+        self.current_checks.return_value = [{**CHECKS[0], "state": "FAILURE"}]
+        self.assertFalse(merge.process(self.hub, 45, BASE))
         retry.assert_not_called()
         self.current_checks.return_value = [WAIT]
         self.assertFalse(merge.process(self.hub, 45, BASE))
         retry.assert_called_once_with(self.hub, WAIT, HEAD)
-        self.assertEqual(self.hub.api.call_count, 2)
+        self.assertEqual(self.hub.api.call_count, 3)
 
     def test_waiting_run_retried_only_on_matching_sha(self):
         self.current_checks.return_value = [WAIT]
