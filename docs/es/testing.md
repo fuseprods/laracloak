@@ -67,9 +67,24 @@ La captura de referencias no hace commits ni despliega documentación. Su check 
 
 ## Verificación y publicación
 
-Ambas auditorías deben superarse antes de que CI instale paquetes para PHP, las compilaciones o las pruebas de navegador. Las PR ejecutan validaciones de configuración y traducciones, cuatro combinaciones PHP/base de datos, compilaciones de aplicación y documentación, y pruebas funcionales y visuales con Chromium. Las actualizaciones automáticas de Dependabot, la ejecución diaria y `full_browsers=true` añaden Firefox, WebKit y pruebas táctiles.
+Dependabot agrupa las actualizaciones de seguridad por separado para Composer y npm. Si los parches individuales dejan otros avisos pendientes, revisa las correcciones juntas en una rama coordinada. La instalación exige que ambos árboles completos de dependencias superen la auditoría.
 
-Protege `main` con `Quality gate` y `Work traceability`. Si falla, se cancela o se omite una tarea obligatoria, el control queda sin superar. Solo las [actualizaciones de Dependabot que cumplen los requisitos](./contributing.md#revision-automatica) pueden integrarse automáticamente. En las PR del bot, `Dependabot waiting` deja la calidad pendiente hasta que el plazo y las auditorías permitan instalar. `Awaiting coordinator review` deja la trazabilidad pendiente hasta que el coordinador aporte las evidencias.
+CI lee los informes JSON de Composer y npm antes de instalar paquetes para PHP, las compilaciones o las pruebas de navegador. Compara los avisos de la PR con los del commit base. Las mismas reglas se aplican a las PR de colaboradores y de Dependabot.
+
+| Resultado de la auditoría | Efecto en la PR |
+| --- | --- |
+| Al menos un aviso nuevo | El control falla. Corrige la dependencia y vuelve a ejecutar CI. |
+| Todos los avisos pendientes también afectan al commit base | La PR queda en espera de una corrección. CI no instala nada ni concede `Quality gate` hasta que se repita la validación. |
+| Algún informe está incompleto | La instalación y la fusión quedan bloqueadas hasta superar ambas auditorías. |
+| Ambos informes están limpios | Se puede instalar cuando se cumplan los requisitos de antigüedad. |
+
+La auditoría diaria de `main` mantiene una sola issue de seguimiento creada por el bot. Si una auditoría sigue incompleta tras los reintentos, el workflow informa por separado del problema del servicio en esa misma issue y mantiene abiertos los avisos existentes. Las ejecuciones por push y `workflow_dispatch` fallan ante cualquier aviso o auditoría incompleta, lo que bloquea la publicación.
+
+El estado `Dependency audit pending` identifica una ejecución programada en espera o una PR de un colaborador que depende de una corrección en la rama base. Las PR del bot muestran `Dependabot waiting`. Ninguno de estos estados satisface `Quality gate`. Sigue las [instrucciones de reintento](./contributing.md#ci-revision-y-aprobacion) antes de integrar la PR.
+
+Tras superar ambas auditorías, las PR ejecutan cuatro combinaciones PHP/base de datos, compilaciones de aplicación y documentación, y pruebas funcionales y visuales con Chromium. CI también comprueba la configuración y las traducciones. Las PR de Dependabot, la ejecución diaria y `full_browsers=true` añaden Firefox, WebKit y pruebas táctiles.
+
+Protege `main` con `Quality gate` y `Work traceability`. Si falla, se cancela o se omite una tarea obligatoria, el control queda sin superar. Solo las [actualizaciones de Dependabot que cumplen los requisitos](./contributing.md#revision-automatica) pueden integrarse automáticamente. En las PR del bot, `Awaiting coordinator review` deja la trazabilidad pendiente hasta que el coordinador aporte las evidencias.
 
 Solo las ejecuciones correctas de `main` iniciadas por push o `workflow_dispatch` pueden publicar `docs/.vitepress/dist` en Pages tras superar el control. Las PR y las ejecuciones programadas no despliegan directamente. Laravel permanece local. Los jobs de compilación solo pueden leer el repositorio. Únicamente el despliegue de Pages recibe `pages:write` e `id-token:write`.
 

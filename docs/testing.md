@@ -67,9 +67,24 @@ The capture run never commits screenshots or deploys documentation. Its summary 
 
 ## Continuous verification and delivery
 
-Both audits must pass before CI installs packages for PHP, builds or browser tests. PRs run configuration and translation checks, four PHP/database combinations, application and documentation builds, and Chromium browser and visual checks. Automated Dependabot updates, the daily schedule and `full_browsers=true` add Firefox, WebKit and touch.
+CI reads the JSON reports from Composer and npm before installing any packages for PHP, builds or browser tests. It compares PR findings with the base commit. The same rules apply to human and Dependabot PRs.
 
-Protect `main` with `Quality gate` and `Work traceability`. A failed, cancelled or skipped prerequisite cannot satisfy the gate. Only [eligible Dependabot updates](./contributing.md#automatic-review) can merge automatically. On bot PRs, `Dependabot waiting` leaves the required quality check outstanding until the release window and audits allow installation. `Awaiting coordinator review` leaves traceability outstanding until a coordinator supplies evidence.
+| Audit result | Effect on the PR |
+| --- | --- |
+| At least one new advisory | The check fails. Fix the dependency and run CI again. |
+| All remaining findings also affect the base commit | The PR waits for a fix. CI installs nothing and withholds `Quality gate` until revalidation. |
+| Either report is incomplete | Installation and merge stay blocked until both audits complete successfully. |
+| Both reports are clean | Installation can proceed once release age requirements are met. |
+
+The daily audit on `main` maintains one tracking issue owned by the automation bot. If an audit remains incomplete after retries, the workflow reports the problem separately in that issue and keeps existing findings open. Push and `workflow_dispatch` runs fail on any finding or incomplete audit, blocking deployment.
+
+Dependabot groups security updates separately for Composer and npm. If individual fixes still leave other advisories open, review the fixes together on a coordinated branch. Installation requires both complete dependency trees to pass.
+
+Look for `Dependency audit pending` on a scheduled run or on a human PR waiting for a fix on the base branch. Bot PRs show `Dependabot waiting`. Neither status satisfies `Quality gate`. Follow the [retry instructions](./contributing.md#ci-review-and-approval) before merging.
+
+After both audits pass, PRs run four PHP/database combinations, application and documentation builds, and Chromium browser and visual checks. CI also checks configuration and translations. Dependabot PRs, the daily schedule and `full_browsers=true` add Firefox, WebKit and touch.
+
+Protect `main` with `Quality gate` and `Work traceability`. A failed, cancelled or skipped prerequisite cannot satisfy the gate. Only [eligible Dependabot updates](./contributing.md#automatic-review) can merge automatically. On bot PRs, `Awaiting coordinator review` leaves traceability outstanding until a coordinator supplies evidence.
 
 Only a successful push or `workflow_dispatch` run on trusted `main` can publish `docs/.vitepress/dist` to Pages after the gate. PRs and scheduled runs cannot deploy directly. Laravel remains local. Build jobs have read-only repository access. Only the Pages deployment receives `pages:write` and `id-token:write`.
 

@@ -12,6 +12,7 @@ from urllib.error import URLError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import dependabot_policy as policy
 import dependabot_merge as merge
+from dependency_audit import Report
 
 BASE, HEAD = "a" * 40, "b" * 40
 PR = {"head": {"ref": "dependabot/npm_and_yarn/tool-1.2.0", "sha": HEAD,
@@ -107,7 +108,7 @@ class PolicyTests(unittest.TestCase):
             self.assertFalse(policy.ready(BASE, HEAD, now - timedelta(seconds=1)))
             self.assertTrue(policy.ready(BASE, HEAD, now))
 
-    @patch.object(policy, "audit", return_value=False)
+    @patch.object(policy, "audit", return_value=Report(unavailable={"composer"}))
     @patch.object(policy, "ready", return_value=False)
     def test_block_before_installation_and_retry_network_failure(self, ready, audit):
         self.assertEqual(policy.preflight(PR), "waiting")
@@ -120,22 +121,13 @@ class PolicyTests(unittest.TestCase):
         with self.assertRaises(policy.WorkflowError):
             policy.preflight(None)
 
-    def test_run_both_lock_only_audits_without_token(self):
-        with patch.object(policy, "git", return_value="{}"), patch.dict(policy.os.environ, GH_TOKEN="test"), \
-                patch.object(policy.subprocess, "run", side_effect=[Mock(returncode=1), Mock(returncode=0)]) as run:
-            self.assertFalse(policy.audit(HEAD))
-            self.assertEqual(run.call_count, 2)
-            self.assertIn("--no-plugins", run.call_args_list[0].args[0])
-            self.assertIn("--package-lock-only", run.call_args_list[1].args[0])
-            self.assertNotIn("GH_TOKEN", run.call_args.kwargs["env"])
-
 
 class MergeTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(redirect_stdout(StringIO()))
         self.hub = Mock()
         for attr, value in (("current_checks", CHECKS), ("git", BASE), ("eligible", True),
-                            ("ready", True), ("audit", True)):
+                            ("ready", True), ("audit", Report())):
             setattr(self, attr, self.enterContext(patch.object(merge, attr, return_value=value)))
 
     def test_skipped_missing_failed_or_pending_cannot_merge(self):
@@ -145,12 +137,14 @@ class MergeTests(unittest.TestCase):
         self.assertFalse(merge.successful(CHECKS[1:]))
         self.assertFalse(merge.successful(CHECKS + CHECKS))
 
-    def test_new_advisory_or_head_change_cannot_merge(self):
+    @patch.object(merge, "retry")
+    def test_new_advisory_or_head_change_cannot_merge(self, retry):
         self.hub.api.return_value = PR
-        self.audit.return_value = False
+        self.audit.return_value = Report(findings={"new"})
         self.assertFalse(merge.process(self.hub, 45, BASE))
+        retry.assert_called_once_with(self.hub, CHECKS[0], HEAD, invalidate=True)
         self.hub.api.assert_called_once()
-        self.audit.return_value = True
+        self.audit.return_value = Report()
         self.hub.api.side_effect = [PR, {**PR, "head": {"sha": "c" * 40}}]
         self.assertFalse(merge.process(self.hub, 45, BASE))
         self.assertEqual(self.hub.api.call_count, 3)
@@ -158,6 +152,7 @@ class MergeTests(unittest.TestCase):
     def test_waiting_run_retried_only_on_matching_sha(self):
         self.current_checks.return_value = [WAIT]
         run = {"head_sha": HEAD, "event": "pull_request", "conclusion": "success",
+               "created_at": datetime.now(timezone.utc).isoformat(),
                "path": ".github/workflows/deploy.yml"}
         self.hub.api.side_effect = [PR, run, {}, PR, {**run, "head_sha": BASE}]
         self.hub.pages.return_value = [{"name": merge.WAITING, "conclusion": "success"}]
@@ -167,7 +162,8 @@ class MergeTests(unittest.TestCase):
             call(merge.API + "/actions/runs/123/rerun", method="POST")), 1)
 
     def test_waiting_does_not_override_real_failure(self):
-        self.current_checks.return_value = [WAIT, {**CHECKS[0], "state": "FAILURE"}]
+        self.current_checks.return_value = [WAIT, {**CHECKS[0], "state": "FAILURE"},
+                                            {**CHECKS[-1], "state": "FAILURE"}]
         self.hub.api.return_value = PR
         self.assertFalse(merge.process(self.hub, 45, BASE))
         self.hub.api.assert_called_once()
@@ -178,6 +174,21 @@ class MergeTests(unittest.TestCase):
         self.assertFalse(merge.process(self.hub, 45, BASE))
         self.audit.assert_not_called()
         self.hub.api.assert_called_once()
+
+    def test_recover_revoked_gate_but_not_test_failure_or_expired_run(self):
+        now = datetime.now(timezone.utc)
+        run = {"head_sha": HEAD, "event": "pull_request", "conclusion": "failure",
+               "created_at": now.isoformat(), "path": ".github/workflows/deploy.yml"}
+        self.current_checks.return_value = [{**WAIT, "name": "Quality gate", "state": "FAILURE"}]
+        self.hub.api.side_effect = [PR, run, {}, PR, run, PR,
+                                   {**run, "created_at": (now - timedelta(days=31)).isoformat()}]
+        revoked = {"name": "Quality gate", "conclusion": "failure", "steps": [
+            {"name": "Invalidate previous dependency approval", "conclusion": "failure"}]}
+        self.hub.pages.side_effect = [[revoked], [{**revoked, "steps": []}]]
+        for _ in range(3):
+            self.assertFalse(merge.process(self.hub, 45, BASE))
+        self.assertEqual(self.hub.api.call_args_list.count(
+            call(merge.API + "/actions/runs/123/rerun", method="POST")), 1)
 
     def test_verified_squash_and_explicit_deployment_even_after_a_wait(self):
         self.current_checks.return_value = [WAIT] + CHECKS

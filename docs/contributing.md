@@ -111,6 +111,10 @@ If a bot branch predates these commands, have Dependabot rebase it on the update
 
 ## CI, review and approval
 
+If a PR still has [advisories inherited from its base](./testing.md#continuous-verification-and-delivery), installation and merge are blocked without exception. After the fix lands on `main`, update a human PR's branch, refresh local evidence for the new SHA and run CI again. If the audit service was unavailable, rerun CI once it recovers.
+
+The daily job retries waiting Dependabot PRs once release age and clean audits allow it. GitHub allows reruns for 30 days after the original run. After that, trigger a fresh run with a new commit or rebase. Investigate test failures before retrying.
+
 Manual review requires relevant local checks **and** GitHub verification. Explain a blocked local check and obtain an explicit user-approved exception, recording its reason and limits in the PR. Keep required checks intact. CI checks metadata consistency. Independent reviewers assess behavior and coverage.
 
 For manually reviewed PRs, **Work traceability** validates the primary open issue, branch convention, current head-SHA evidence, command results and documentation declaration against actual changed files. It runs with read access on PR metadata edits and commits. Editing prose does not rerun the technical matrix. The coordinator separately verifies Project membership and classification with existing account authorization.

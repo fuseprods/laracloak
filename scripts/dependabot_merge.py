@@ -1,5 +1,5 @@
 """Scheduled main-only coordinator. Never check out a PR or execute its scripts."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import os
 import re
 import subprocess
@@ -30,18 +30,34 @@ def successful(checks):
     return seen == required
 
 
-def retry(hub, check, sha):
+def retry(hub, check, sha, *, invalidate=False):
     # The check URL must identify a real, completed PR run of this workflow at this SHA.
     match = re.fullmatch(rf"https://github.com/{REPO}/actions/runs/(\d+)/job/\d+", check["link"])
-    if not match or check["workflow"] != VERIFY or check["state"] != "SUCCESS":
+    if not match or check["workflow"] != VERIFY:
         return
     path = f"{API}/actions/runs/{match[1]}"
     run = hub.api(path)
-    if (run["head_sha"] == sha and run["event"] == "pull_request" and run["conclusion"] == "success"
-            and run["path"] == ".github/workflows/deploy.yml"):
-        jobs = hub.pages(path + "/jobs?filter=latest&per_page=100")
-        if any(j["name"] == WAITING and j["conclusion"] == "success" for j in jobs):
-            hub.api(path + "/rerun", method="POST")
+    if (run["head_sha"] != sha or run["event"] != "pull_request"
+            or run["path"] != ".github/workflows/deploy.yml" or run["conclusion"] not in ("success", "failure")):
+        return
+    if datetime.now(timezone.utc) >= datetime.fromisoformat(run["created_at"]) + timedelta(days=30):
+        print(f"::warning::Run {match[1]} expired. A fresh Dependabot commit or rebase is required.")
+        return
+    jobs = hub.pages(path + "/jobs?filter=latest&per_page=100")
+    if run["conclusion"] == "success":
+        expected = "Quality gate" if invalidate else WAITING
+        if not any(j["name"] == expected and j["conclusion"] == "success" for j in jobs):
+            return
+    else:
+        if invalidate:
+            return
+        # A previously green gate can be revoked while waiting. Never retry a test failure.
+        failed = [j for j in jobs if j["conclusion"] == "failure"]
+        if (len(failed) != 1 or failed[0]["name"] != "Quality gate"
+                or not any(step["name"] == "Invalidate previous dependency approval"
+                           and step["conclusion"] == "failure" for step in failed[0]["steps"])):
+            return
+    hub.api(path + "/rerun", method="POST")
 
 
 def process(hub, number, base):
@@ -53,8 +69,11 @@ def process(hub, number, base):
     sha = pr["head"]["sha"]
     checks = current_checks(hub, number)
     waiting = next((c for c in checks if c["name"] == WAITING), None)
-    if any(c["name"] == "Quality gate" for c in checks):
-        waiting = None
+    gate = next((c for c in checks if c["name"] == "Quality gate"), None)
+    if gate:
+        waiting = gate if gate["state"] == "FAILURE" else None
+        if waiting and any(c["state"] == "FAILURE" and c["name"] != "Quality gate" for c in checks):
+            return False
     if not waiting and not successful(checks):
         return False
     if git("merge-base", base, sha) != base:
@@ -66,8 +85,10 @@ def process(hub, number, base):
         return False
     if not waiting and pr["mergeable_state"] != "clean":
         return False
-    if not ready(base, sha, datetime.now(timezone.utc)) or not audit(sha):
+    if not ready(base, sha, datetime.now(timezone.utc)) or not audit(sha).clean:
         print(f"PR #{number} still waiting for the release window or a clean audit.")
+        if gate and gate["state"] == "SUCCESS":
+            retry(hub, gate, sha, invalidate=True)
         return False
     if waiting:
         retry(hub, waiting, sha)

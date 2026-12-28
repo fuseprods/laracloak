@@ -4,21 +4,19 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 from urllib.parse import quote
 from urllib.error import URLError
 from urllib.request import urlopen
 
 from workflow import CONFIG, COOLDOWN, GitHub, WorkflowError, git, is_dependabot
+from dependency_audit import audit, FILES
 
 RULES = json.loads(CONFIG.read_text(encoding="utf-8"))
 REPO = RULES["repository"]
 BOT = "dependabot[bot]"
 LOCKS = ("composer.lock", "package-lock.json")
-FILES = ("composer.json", "package.json", *LOCKS)
 
 
 def compatible(old, new):
@@ -130,26 +128,6 @@ def ready(base, head, now):
     return True
 
 
-def audit(ref):
-    # Only data files enter this directory. Ignore PR tooling, npmrc, plugins and scripts.
-    with tempfile.TemporaryDirectory() as directory:
-        for path in FILES:
-            Path(directory, path).write_text(git("show", ref + ":" + path), encoding="utf-8")
-        commands = [
-            ["composer", "audit", "--locked", "--no-plugins", "--no-scripts", "--no-interaction"],
-            ["npm", "audit", "--package-lock-only", "--ignore-scripts", "--include=dev",
-             "--include=optional", "--include=peer", "--audit-level=low"],
-        ]
-        clean = True
-        for command in commands:
-            command[0] = shutil.which(command[0]) or command[0]
-            result = subprocess.run(command, cwd=directory, timeout=150,
-                                    env={k: v for k, v in os.environ.items() if k != "GH_TOKEN"})
-            if result.returncode:
-                clean = False
-        return clean
-
-
 def route(event, hub):
     original = event["pull_request"]
     if original["user"]["login"] != BOT:
@@ -175,22 +153,39 @@ def current_checks(hub, number):
     return json.loads(result.stdout)
 
 
-def preflight(pr):
+def preflight(pr, scheduled=False):
     bot = pr and is_dependabot(pr, RULES)
     try:
         if bot and not ready(pr["base"]["sha"], "HEAD", datetime.now(timezone.utc)):
             return "waiting"
-        clean = audit("HEAD")
-    except (URLError, TimeoutError, subprocess.TimeoutExpired):
-        if not bot:
-            raise
-        clean = False
-    if not clean:
-        if bot:
-            print("::warning::Audit blocked installation. Review the report. The daily job will retry.")
-            return "waiting"
-        raise WorkflowError("Audit blocked installation. Check advisories and registry access.")
-    return "ready"
+    except (URLError, TimeoutError):
+        print("::warning::Release registry unavailable. Installation paused.")
+        return "waiting"
+
+    report = audit("HEAD")
+    if scheduled:
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            data = {"findings": sorted(report.findings), "unavailable": sorted(report.unavailable)}
+            print("report=" + json.dumps(data), file=output)
+    if report.clean:
+        return "ready"
+    if report.unavailable:
+        print("::warning::Incomplete audit. Installation paused until both registries can be checked.")
+        if not scheduled and not bot:
+            raise WorkflowError("Retry after audit service recovery.")
+    if pr and report.findings:
+        base = pr["base"]["sha"]
+        if git("diff", "--name-only", base, "HEAD", "--", *FILES):
+            before = audit(base)
+            if before.unavailable:
+                print("::warning::Incomplete base audit. Unable to classify findings.")
+                return "waiting"
+            if report.findings - before.findings:
+                raise WorkflowError("The PR introduces dependency findings. Review the affected versions.")
+        print("::warning::Findings inherited from the base branch. Installation and merge remain blocked.")
+    if pr or scheduled:
+        return "waiting"
+    raise WorkflowError("Delivery blocked by dependency findings.")
 
 
 def main(action):
@@ -198,11 +193,11 @@ def main(action):
     if action == "route":
         decision = route(event, GitHub(RULES))
     elif action == "preflight":
-        decision = preflight(event.get("pull_request"))
-        if decision == "waiting":
+        decision = preflight(event.get("pull_request"), os.environ["GITHUB_EVENT_NAME"] == "schedule")
+        if decision == "waiting" and event.get("pull_request"):
             checks = current_checks(GitHub(RULES), event["pull_request"]["number"])
             if any(c["name"] == "Quality gate" and c["state"] == "SUCCESS" for c in checks):
-                raise WorkflowError("A previous gate exists for this commit. Invalidate it until revalidated.")
+                decision = "invalidate"
     else:
         raise WorkflowError("Unknown operation.")
     print("Dependency decision:", decision)
@@ -211,4 +206,7 @@ def main(action):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    try:
+        main(sys.argv[1])
+    except WorkflowError as error:
+        raise SystemExit(str(error)) from None

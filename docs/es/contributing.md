@@ -111,6 +111,10 @@ Si la rama del bot es anterior a estos comandos, pide a Dependabot que haga un r
 
 ## CI, revisión y aprobación
 
+Si una PR conserva [avisos de seguridad heredados de la rama base](./testing.md#verificacion-y-publicacion), la instalación y la fusión quedan bloqueadas sin excepción. Cuando se corrija `main`, actualiza la rama de la PR del colaborador, renueva las evidencias locales para el nuevo SHA y vuelve a ejecutar CI. Si el servicio de auditoría no estaba disponible, repite CI cuando se recupere.
+
+El proceso diario reintenta las PR de Dependabot en espera cuando se cumple el plazo y ambas auditorías están limpias. GitHub permite reintentos durante los 30 días posteriores a la ejecución original. Después, genera una ejecución nueva mediante un commit o un rebase. Investiga los fallos de las pruebas antes de reintentarlas.
+
 La revisión manual exige pruebas locales pertinentes **y** verificación en GitHub. Explica una prueba local bloqueada y obtén una excepción explícita del usuario, registrando motivo y límites en la PR. Mantén los controles obligatorios. CI comprueba la coherencia de los metadatos. Los revisores independientes evalúan comportamiento y cobertura.
 
 En las PR con revisión manual, **Work traceability** valida la issue principal abierta, la convención de rama, la evidencia del SHA actual, los resultados y la declaración documental frente a los archivos modificados. Se ejecuta con acceso de lectura al editar los metadatos o recibir commits. Editar el texto no repite la matriz técnica. El coordinador verifica por separado la pertenencia y la clasificación en el Project con la autorización de cuenta existente.

@@ -63,9 +63,10 @@ jobs:
       pull-requests: read
       statuses: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     outputs:
       decision: ${{ steps.policy.outputs.decision }}
+      report: ${{ steps.policy.outputs.report }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,6 +85,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/dependabot_policy.py preflight
+
+  audit-incident:
+    name: Track outstanding main audit
+    needs: preflight
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.repository == 'fuseprods/laracloak'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/audit_issue.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUDIT_REPORT: ${{ needs.preflight.outputs.report }}
 
   configuration:
     name: Configuration and translations
@@ -265,12 +284,21 @@ jobs:
           retention-days: 7
 
   quality:
-    name: ${{ inputs.update_visual_baselines && 'Candidate baseline capture' || needs.preflight.outputs.decision == 'waiting' && 'Dependabot waiting' || 'Quality gate' }}
+    name: >-
+      ${{ inputs.update_visual_baselines && 'Candidate baseline capture' ||
+          needs.preflight.outputs.decision == 'waiting' &&
+          (github.event.pull_request.user.login == 'dependabot[bot]' && 'Dependabot waiting' || 'Dependency audit pending') ||
+          'Quality gate' }}
     if: always()
     needs: [configuration, preflight, php, frontend, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
+      - name: Invalidate previous dependency approval
+        if: needs.preflight.outputs.decision == 'invalidate'
+        run: |
+          echo "::error::Dependency checks no longer pass for this commit. Revalidation required."
+          exit 1
       - name: Require every verification job
         env:
           RESULTS: ${{ toJSON(needs) }}
@@ -281,6 +309,8 @@ jobs:
           results = json.loads(os.environ['RESULTS'])
           if os.environ['DECISION'] == 'waiting':
               # Only the informational check can complete here. The required gate stays pending.
+              if any(results[k]['result'] != 'skipped' for k in ('php', 'frontend', 'browser')):
+                  raise SystemExit('Installation jobs must be skipped while blocked')
               results = {k: results[k] for k in ('configuration', 'preflight')}
           elif os.environ['DECISION'] != 'ready':
               raise SystemExit('Missing dependency decision')
