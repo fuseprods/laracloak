@@ -27,6 +27,9 @@ def validate(root=ROOT):
                 errors.append(f'{path.name}:{number}: pin the database image version and digest')
     dependabot = (root / '.github/dependabot.yml').read_text(encoding='utf-8')
     for entry in dependabot.split('  - package-ecosystem:')[1:]:
+        ecosystem = entry.splitlines()[0].strip()
+        if ecosystem in ('composer', 'npm') and 'applies-to: security-updates' not in entry:
+            errors.append(f'Dependabot {ecosystem}: group security updates to avoid partial fixes')
         if not re.search(r'cooldown:\s*\n\s+default-days: 7\b', entry):
             errors.append(f'Dependabot {entry.splitlines()[0]}: seven-day cooldown required')
     return errors

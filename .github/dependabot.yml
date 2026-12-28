@@ -2,12 +2,26 @@ version: 2
 updates:
   - package-ecosystem: composer
     directory: /
+    groups:
+      composer-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      composer-compatible:
+        applies-to: version-updates
+        update-types: [minor, patch]
     cooldown:
       default-days: 7
     schedule:
       interval: weekly
   - package-ecosystem: npm
     directory: /
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      npm-compatible:
+        applies-to: version-updates
+        update-types: [minor, patch]
     versioning-strategy: increase
     cooldown:
       default-days: 7

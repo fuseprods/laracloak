@@ -1,8 +1,19 @@
 # Testing and CI/CD
 
+## Before installing dependencies
+
+Use the Node version in `.node-version`. For dependency changes, [check release dates](./contributing.md#dependabot-and-release-dates) first. Audit both complete dependency trees from the lockfiles, including development packages. In PowerShell use `npm.cmd`.
+
+```sh
+composer audit --locked --no-plugins --no-scripts
+npm audit --package-lock-only --audit-level=low
+```
+
+Run `python scripts/dependency_audit.py` on a clean, committed branch after fetching `origin/main`. It checks both lockfiles and compares outstanding advisories against the base. Install with `composer install` and `npm ci` only if this check passes and release dates allow it. Repeat after changing either lockfile and before approval. An inherited advisory requires manual review even when the comparison passes.
+
 ## Supported profiles
 
-CI verifies PHP 8.4 and 8.5 with MySQL 8.4 LTS and MariaDB 11.8 LTS. SQLite is not part of this verification matrix. Install from `composer.lock` and `package-lock.json`; use the Node version in `.node-version`.
+CI verifies PHP 8.4 and 8.5 with MySQL 8.4 LTS and MariaDB 11.8 LTS. SQLite is not part of this verification matrix.
 
 ### Existing development database
 
@@ -30,7 +41,6 @@ Use `DB_CONNECTION=mariadb` for MariaDB. PowerShell uses `$env:NAME='value'` ass
 ## Browser checks
 
 ```sh
-npm ci
 npm run build
 npx --no-install playwright install chromium firefox webkit
 php scripts/test-browser-local.php --project=chromium --grep-invert @visual
@@ -57,11 +67,28 @@ The capture run never commits screenshots or deploys documentation. Its summary 
 
 ## Continuous verification and delivery
 
-PRs run configuration/translation checks, four PHP/database combinations, application and documentation builds, full-tree Composer/npm audits, and Chromium browser/visual checks. The daily schedule and `full_browsers=true` add Firefox, WebKit and touch. `Quality gate` fails if any dependency job fails, is cancelled or is skipped. Protect `main` with this stable check after its first successful run. Merge is manual.
+CI reads the JSON reports from Composer and npm before installing any packages for PHP, builds or browser tests. It compares PR findings with the base commit. Human and Dependabot PRs use the same comparison.
 
-Only successful trusted `main` pushes or manual runs publish `docs/.vitepress/dist` to Pages, after the gate. PRs and scheduled runs cannot deploy. Laravel remains local. Build jobs have read-only repository access; only the Pages deployment receives `pages:write` and `id-token:write`.
+| Audit result | Effect on the PR |
+| --- | --- |
+| A new advisory or a change to an affected package with an outstanding advisory | The check fails. Fix the dependency and run CI again. |
+| Only existing advisories on unchanged packages | CI runs the full checks for partial updates and unrelated changes. Record the remaining risks and obtain manual approval for the tested SHA. |
+| Either report is incomplete | Installation and merge stay blocked until both audits complete successfully. |
+| Both reports are clean | Installation can proceed once release age requirements are met. |
 
-Actions use full commit SHAs and database images use explicit versions and digests. npm direct dependencies are exact and checked against the lockfile. Dependabot waits seven days for ordinary Composer/npm/Actions updates; GitHub security updates bypass this cooldown. Record security exceptions, upstream advisories and validation evidence in the PR before accepting a younger release. The offline pin validator checks configuration consistency; it does not independently query release dates or certify absence of vulnerabilities.
+The daily audit on `main` maintains one tracking issue owned by the automation bot. If an audit remains incomplete after retries, the workflow reports the problem separately in that issue and keeps existing findings open. Pushes compare against the previous tip and dispatched deliveries against the parent commit. New findings, changed affected packages and incomplete audits block deployment. The daily scan reports outstanding advisories while continuing the test matrix when both scans complete.
+
+Dependabot groups security updates separately for Composer and npm. A fix can ship independently of another package’s cooldown. The seven-day wait applies to changed releases. Passing CI with inherited advisories never authorizes automatic merging.
+
+Look for `Dependency audit pending` when the scheduled audit is incomplete. Bot PRs show `Dependabot waiting`. Neither status satisfies `Quality gate`. Follow the [retry instructions](./contributing.md#ci-review-and-approval) before merging.
+
+After the comparison passes, PRs run four PHP/database combinations, application and documentation builds, and Chromium browser and visual checks. CI also checks configuration and translations. Dependabot PRs, the daily schedule and `full_browsers=true` add Firefox, WebKit and touch.
+
+Protect `main` with `Quality gate` and `Work traceability`. A failed, cancelled or skipped prerequisite cannot satisfy the gate. Only [eligible Dependabot updates](./contributing.md#automatic-review) can merge automatically. On bot PRs, `Awaiting coordinator review` leaves traceability outstanding until a coordinator supplies evidence.
+
+Only a successful push or `workflow_dispatch` run on trusted `main` can publish `docs/.vitepress/dist` to Pages after the gate. PRs and scheduled runs cannot deploy directly. Laravel remains local. Build jobs have read-only repository access. Only the Pages deployment receives `pages:write` and `id-token:write`.
+
+Actions use full commit SHAs and database images use explicit versions and digests. npm direct dependencies are exact and checked against the lockfile. The offline pin validator checks configuration consistency. Release dates and advisories require separate online checks.
 
 ## Pins reviewed on 8 December 2026
 

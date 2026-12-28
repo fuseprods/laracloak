@@ -1,6 +1,6 @@
 # Contributor workflow
 
-Every change to code, documentation, configuration, dependencies or assets follows:
+Use the following process for changes to code, documentation, configuration, dependencies and assets. Only [eligible Dependabot updates](#dependabot-and-release-dates) follow the automated process.
 
 **Issue → Project → task branch → implementation and documentation → local validation → PR and GitHub checks → user approval → squash merge → delivery verification.**
 
@@ -50,7 +50,7 @@ python scripts/workflow.py start --issue 15 --type docs --slug current-guides
 
 Prose files are UTF-8. Use a stable registration key: retries read back existing issues and Project items and preserve their state/classification. Inspect interrupted requests before retrying. Do not copy example issue numbers into unrelated tasks. Set `LARACLOAK_GH` to an authorized CLI executable path if needed; never put tokens in arguments or tracked files.
 
-Verify Project membership and classification before implementation. Branch from current `origin/main` using `<type>/<issue>-<slug>` with `feat`, `fix`, `docs`, `refactor`, `test`, `ci`, `deps` or `chore`. Resume the existing task branch when appropriate. Keep authentic Dependabot branches: fetch/check out that PR's branch rather than using `start`, and verify its primary issue and Project item. Preserve unrelated work, using a separate worktree when it interferes; never stash, reset or delete it implicitly.
+Verify Project membership and classification before implementation. Branch from current `origin/main` using `<type>/<issue>-<slug>` with `feat`, `fix`, `docs`, `refactor`, `test`, `ci`, `deps` or `chore`. Resume the existing task branch when appropriate. For manual review of a Dependabot PR, fetch and check out the original branch, skip `start` and verify the primary issue and Project item. Preserve unrelated work, using a separate worktree when it interferes. Never stash, reset or delete it implicitly.
 
 Set **In progress**, implement the scoped behavior and update affected English/Spanish guides and screenshots. Guides describe current supported behavior; task decisions and delivery history belong on the issue/PR. The broad application-documentation audit is separate from adoption of this workflow.
 
@@ -64,7 +64,7 @@ Finish all participating edits and commit before recording final validation. Cho
 | Skills, agents, helper or CI | Agent/configuration validators, Python tests with mocked GitHub and temporary Git repositories, independent routing/workflow review |
 | Backend, security or data | PHP suite and relevant regressions on MySQL/MariaDB |
 | UI | Application build, browser regressions, accepted mockup comparison; review Linux screenshot candidates |
-| Dependencies or Actions | Locked installs, full-tree audits, compatibility, both builds and release-age policy for changed direct/transitive packages |
+| Dependencies or Actions | Release dates for all changed versions, full-tree audits before locked installs, compatibility, PHP tests and both builds |
 
 Use explicit JSON argument arrays in an external or ignored commands file, without a shell or embedded secrets:
 
@@ -85,25 +85,43 @@ python scripts/workflow.py pr --issue 15 --title "Describe final behavior" --bod
 
 `validate` refuses dirty or main checkouts. It invalidates previous evidence for the SHA before running commands and saves only a fully successful run. Commit/branch changes or edits during validation invalidate it. Evidence includes SHA, timestamp, argument arrays, exit codes, durations and tool versions; captured logs are not saved. Inspect arguments for private information before publishing. Any later commit needs fresh evidence.
 
-`pr` attaches this evidence and the primary `Closes #<issue>` line to a draft PR. Existing PRs are updated instead of duplicated; push a changed validated commit before updating their metadata. Declare documentation `updated` or `none` with a concrete reason. Existing translated guide counterparts must change together. Dependabot keeps its author and branch but still needs issue linkage, documentation impact and local evidence.
+`pr` attaches this evidence and the primary `Closes #<issue>` line to a draft PR. Push a changed validated commit before updating an existing PR's metadata. Declare documentation `updated` or `none` with a concrete reason. Existing translated guide counterparts must change together.
 
 ## Dependabot and release dates
 
-A new Dependabot PR needs a coordinator. **Work traceability** blocks it until the issue, release review and successful local evidence are present. The technical matrix runs independently. CI has read-only access and never runs commands copied from a PR.
+### Automatic review
+
+Dependabot checks weekly and groups routine patches and minor updates separately for Composer and npm. Keep Dependabot alerts and security updates enabled in GitHub. [GitHub can open security PRs before the configured cooldown ends](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#cooldown). The automatic process always waits **seven full days** from publication on Packagist or npm for every changed version, including development and transitive dependencies.
+
+Only verified, signed updates from `dependabot[bot]` on a `dependabot/` branch in this repository targeting `main` qualify. Changes must be limited to compatible stable patch or minor upgrades of existing Composer or npm packages. Major upgrades, Actions changes, unrelated edits and PRs with coordinator review metadata require manual review.
+
+For eligible updates the PR and its CI results serve as the work record. No separate issue, Project item, local evidence or user approval is required. CI runs [both audits and the full test matrix](./testing.md#continuous-verification-and-delivery). The daily job on trusted `main` revisits waiting PRs. Before a squash merge it verifies eligibility, release age, the current head SHA and successful **Work traceability** and **Quality gate** checks, then repeats both audits. After merging it explicitly starts `deploy.yml` on `main` to verify delivery and publish Pages.
+
+The automation accepts one verified Dependabot commit. New or removed packages, pre-releases and minor changes to 0.x packages require review. Apply `blocked` to opt out before taking over a PR. PRs opened before this workflow was deployed need a rebase onto the updated `main`. Rerunning the old workflow alone keeps the old rules.
+
+### Manual review
 
 If a bot branch predates these commands, have Dependabot rebase it on the updated main branch before validating. Each worktree runs its own copy of the helper. Use the registry publication time when a lockfile lists both a commit time and a later `published-time`.
 
 1. In a trusted checkout, fetch `origin` and preview `python scripts/workflow.py dependabot --pr 36`. Replace `36` with the PR number. Verify the author, repository, branch and SHA. Repeat with `--apply` to register or reuse the issue in the Project. Keep the original PR and branch. Use a separate worktree for its head.
 2. Before installing, check every new or changed release in the inventory, including development and transitive packages and pinned Actions. Run `python scripts/workflow.py check-releases` on the task branch to print the JSON template. Record each publication timestamp with timezone and an HTTPS source in a file outside Git. Use the registry publication time or the upstream release for that pin. A commit timestamp alone is insufficient.
-3. Allow **seven full days** per version. The weekly schedule controls when Dependabot checks. [GitHub excludes security updates from its cooldown](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#cooldown). The project still requires review. If an urgent fix cannot wait, stop and ask the user to confirm the exact versions, affected range, advisory, urgency and remaining wait. Only after confirmation, add an `exception` to each affected entry with `advisory`, `affected`, `urgency`, `approval` (public summary) and `approved_sha` (full reviewed SHA). Include required transitive updates in that decision. The coordinator verifies the sources and actual approval. CI checks the record.
-4. Run `python scripts/workflow.py check-releases --releases-file /path/to/releases.json` before installation. Supply the same flag to `validate` after the locked installation, audits and compatibility review. This also applies to manual version updates. Keep the normal checks and separate merge approval.
+3. Allow **seven full days** per version. If an urgent fix cannot wait, stop and ask the user to confirm the exact versions, affected range, advisory, urgency and remaining wait. Only after confirmation, add an `exception` to each affected entry with `advisory`, `affected`, `urgency`, `approval` (public summary) and `approved_sha` (full reviewed SHA). Include required transitive updates in that decision. The coordinator verifies the sources and actual approval. CI checks the record.
+4. Run `python scripts/workflow.py check-releases --releases-file /path/to/releases.json` and [audit both lockfiles](./testing.md#before-installing-dependencies) before installing. An age exception still requires complete audits and a successful comparison. Supply the same flag to `validate` after locked installation and compatibility review. This also applies to manual version updates. Keep the normal checks and separate merge approval.
 5. For a bot PR, use `pr` with the existing issue and a body file containing only the coordinator's review. The helper keeps the bot title and release notes, and replaces its own review section on retries. Verify the preview before applying. Editing the PR triggers traceability again. After any rebase, refresh the inventory and local evidence for the new SHA.
 
 ## CI, review and approval
 
-Relevant local checks **and** GitHub verification are required. Explain a blocked local check and obtain an explicit user-approved exception, recording its reason and limits in the PR; do not silently substitute CI or weaken required checks. CI checks metadata consistency, not the truth or adequacy of declared tests. Independent reviewers assess behavior and coverage.
+[Inherited advisories on unchanged packages](./testing.md#continuous-verification-and-delivery) allow partial fixes and unrelated changes to complete CI. Document the unresolved advisories and obtain explicit approval for the tested SHA. For a Dependabot PR, use the manual review steps above. Automatic merging always requires two clean audits. A new advisory, a modified package with an outstanding advisory or an incomplete scan blocks delivery.
 
-**Work traceability** validates the primary open issue, branch convention, current head-SHA evidence, command results and documentation declaration against actual changed files. It runs on PR metadata edits and commits; editing prose does not rerun the technical matrix. It uses repository-read permissions. The coordinator separately verifies Project membership/classification with existing account authorization.
+When CI reports `Manual review required for inherited advisories`, the tests run and the required `Quality gate` remains pending. Attach coordinator evidence for the current SHA, then rerun the verification workflow. The rerun checks the updated PR body. Review the residual risk before approving the merge.
+
+If a new advisory appears after a successful Dependabot check, the scheduled job requests revalidation. A previous green gate still visible during the rerun is explicitly failed to prevent reuse. The bot does not keep retrying that failure while inherited advisories await review.
+
+The daily job retries waiting Dependabot PRs once release age and the audit comparison allow validation. GitHub allows reruns for 30 days after the original run. After that, trigger a fresh run with a new commit or rebase. Investigate test failures before retrying.
+
+Manual review requires relevant local checks **and** GitHub verification. Explain a blocked local check and obtain an explicit user-approved exception, recording its reason and limits in the PR. Keep required checks intact. CI checks metadata consistency. Independent reviewers assess behavior and coverage.
+
+For manually reviewed PRs, **Work traceability** validates the primary open issue, branch convention, current head-SHA evidence, command results and documentation declaration against actual changed files. It runs with read access on PR metadata edits and commits. Editing prose does not rerun the technical matrix. The coordinator separately verifies Project membership and classification with existing account authorization.
 
 **Quality gate** retains the PHP 8.4/8.5 × MySQL/MariaDB matrix, configuration/translations, both builds and browser checks. Daily/manual browser expansion, isolated database guards and reviewed Linux screenshots remain. Candidate screenshots cannot satisfy Quality gate. Pages publishes only from validated main; Laravel stays local.
 
@@ -117,7 +135,7 @@ After blockers are resolved and required checks pass, apply `review` to mark rea
 python scripts/workflow.py merge --pr 16 --approved-sha <approved-40-character-sha>
 ```
 
-Use `--apply` only after that approval. The helper uses squash merge and GitHub's head-SHA match, never an admin bypass. Preserve branch protection; add Work traceability as required after its first successful run, alongside Quality gate.
+Use `--apply` only after that approval. The helper uses squash merge and GitHub's head-SHA match, never an admin bypass. Keep both Work traceability and Quality gate required on `main`.
 
 ## Delivery verification
 

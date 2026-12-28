@@ -2,7 +2,7 @@ name: Work traceability
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft, labeled, unlabeled]
 
 # Public repository metadata only. No account Project token or repository secrets.
 permissions:
@@ -15,17 +15,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  classify:
+    name: Classify PR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      route: ${{ steps.policy.outputs.decision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/dependabot_policy.py route
+
   traceability:
-    name: Work traceability
+    needs: classify
+    if: always()
+    # A skipped required job can allow merging. Leave the required name absent while waiting.
+    name: ${{ needs.classify.outputs.route == 'review' && 'Awaiting coordinator review' || 'Work traceability' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Require a valid policy decision
+        env:
+          ROUTE: ${{ needs.classify.outputs.route }}
+          RESULT: ${{ needs.classify.result }}
+        run: |
+          test "$RESULT" = success
+          case "$ROUTE" in
+            automatic) echo "Verified Dependabot commit and compatible dependency-only changes." ;;
+            review) echo "::notice::Coordinator review required. See docs/contributing.md." ;;
+            manual) echo "Validating coordinator evidence." ;;
+            *) exit 1 ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.classify.outputs.route == 'manual'
         with:
           # Compare the PR head with its merge base to include transitive lockfile updates.
           fetch-depth: 0
           persist-credentials: false
       - name: Validate current PR, primary issue and local evidence
+        if: needs.classify.outputs.route == 'manual'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/workflow.py check-ci --event "$GITHUB_EVENT_PATH"

@@ -3,6 +3,8 @@ name: laracloak-dependency-maintenance
 description: Review or update Laracloak Composer packages, npm packages, supported runtimes and GitHub Actions.
 ---
 
+The scheduled GitHub job alone may squash eligible signed Dependabot patch/minor PRs under docs/contributing.md. That path uses the PR and full CI as its record, with both required checks, seven full days, clean audits and a fresh head check. All coordinator operations below retain manual review and approval.
+
 For repository changes, enter through `laracloak-delivery-workflow` before implementation. Read-only reviews need no new task.
 
 
