@@ -7,7 +7,9 @@ from pathlib import Path
 import sys
 import unittest
 from unittest.mock import Mock, call, patch
-from urllib.error import URLError
+import json
+import os
+import textwrap
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import dependabot_policy as policy
@@ -22,74 +24,80 @@ PR = {"head": {"ref": "dependabot/npm_and_yarn/tool-1.2.0", "sha": HEAD,
 COMMIT = {"sha": HEAD, "author": PR["user"], "committer": {"login": "web-flow"},
           "parents": [{"sha": BASE}], "commit": {"verification": {"verified": True}}}
 CHECKS = [{"name": name, "state": "SUCCESS",
-           "workflow": "Work traceability" if name in ("Classify PR", "Work traceability") else merge.VERIFY}
+           "link": f"https://github.com/{policy.REPO}/actions/runs/123/job/456",
+           "workflow": "Work traceability" if name == "Work traceability" else merge.VERIFY}
           for name in [
-    "Quality gate", "Work traceability", "Check release age and audit lockfiles", "Classify PR",
+    "Merge authorization", "Quality gate", "Work traceability", "Check release dates", "Audit locked dependencies",
     "Browser / chromium", "Browser / firefox", "Browser / webkit", "Browser / touch"]]
-WAIT = {"name": merge.WAITING, "workflow": merge.VERIFY, "state": "SUCCESS",
-        "link": f"https://github.com/{policy.REPO}/actions/runs/123/job/456"}
 
 
 class PolicyTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(redirect_stdout(StringIO()))
         self.pr = deepcopy(PR)
-        self.event = {"action": "opened", "pull_request": deepcopy(PR)}
         self.hub = Mock()
         self.hub.api.side_effect = lambda path: self.pr if "/pulls/" in path else COMMIT
 
     def test_signed_compatible_update_is_automatic(self):
         change = ("composer.lock", "a/b", {"version": "v1.0.0"}, {"version": "v1.2.0"})
-        with patch.object(policy, "git", side_effect=[BASE, "composer.lock"]), \
+        with patch.object(policy, "git", side_effect=[BASE, BASE, "composer.lock"]), \
                 patch.object(policy, "changes", return_value=[change]):
-            self.assertEqual(policy.route(self.event, self.hub), "automatic")
+            self.assertEqual(policy.authorization(PR, "clean", self.hub), "automatic")
+            self.assertEqual(policy.authorization(PR, "inherited", self.hub), "manual")
 
-    @patch.object(policy, "GitHub")
-    @patch.object(policy, "current_checks", return_value=CHECKS)
-    def test_only_a_previous_success_requires_revocation(self, current, hub):
-        self.assertEqual(policy.protect_previous_gate("review", PR), "revalidate")
-        self.assertEqual(policy.protect_previous_gate("waiting", PR), "invalidate")
-        self.assertEqual(policy.protect_previous_gate("ready", PR), "ready")
-        current.return_value = []
-        self.assertEqual(policy.protect_previous_gate("review", PR), "review")
-
-    @patch.object(policy, "GitHub")
-    @patch.object(policy, "ready", return_value=True)
-    @patch.object(policy, "audit", return_value=Report({"old"}, evidence={"old": {"same"}}))
-    @patch("dependency_audit.git", return_value="package-lock.json")
-    def test_eligible_bot_needs_current_manual_evidence_for_inherited_risk(self, git, scan, ready, hub):
-        hub.return_value.api.return_value = self.pr
-        self.assertEqual(policy.preflight(PR), "review")
-        for sha, decision in ((BASE, "review"), (HEAD, "ready")):
-            self.pr["body"] = ('<!-- laracloak-workflow\n{"validation":{"sha":"' + sha + '"}}\n-->')
-            self.assertEqual(policy.preflight(PR), decision)
-        self.pr["head"]["sha"] = "c" * 40
+    def test_trace_signed_manual_updates_and_reject_unsigned(self):
+        with patch.object(policy, "git", return_value=BASE):
+            self.assertIn("signed", policy.trace(PR, self.hub))
+        with patch.dict(COMMIT["commit"]["verification"], verified=False):
+            with self.assertRaises(policy.WorkflowError):
+                policy.trace(PR, self.hub)
+            self.assertFalse(policy.eligible(PR, self.hub))
         with self.assertRaises(policy.WorkflowError):
-            policy.preflight(PR)
+            policy.trace({**PR, "commits": 2}, self.hub)
 
-    def test_human_fork_stale_head_and_coordinator_metadata(self):
-        self.event["pull_request"]["user"]["login"] = "human"
-        self.assertEqual(policy.route(self.event, self.hub), "manual")
-        self.hub.api.assert_not_called()
-        self.event["pull_request"] = PR
+    @patch.object(policy, "validate_evidence")
+    def test_human_fork_stale_head_and_coordinator_metadata(self, evidence):
         self.pr["head"]["repo"]["full_name"] = "elsewhere/fork"
-        self.assertEqual(policy.route(self.event, self.hub), "manual")
+        self.assertEqual(policy.authorization(self.pr, "clean", self.hub), "coordinator")
+        policy.trace(self.pr, self.hub)
+        evidence.assert_called_once_with(self.pr, self.hub, policy.RULES)
         self.pr = deepcopy(PR)
         self.pr["body"] = "<!-- laracloak-workflow"
-        self.assertEqual(policy.route(self.event, self.hub), "manual")
+        self.assertEqual(policy.authorization(self.pr, "clean", self.hub), "manual")
+        policy.trace(self.pr, self.hub)
+        self.assertEqual(evidence.call_count, 2)
         self.pr["head"]["sha"] = "c" * 40
         with self.assertRaises(policy.WorkflowError):
-            policy.route(self.event, self.hub)
+            policy.current_pr(PR, self.hub)
 
-    def test_no_false_success_for_unsigned_unrelated_or_blocked(self):
-        with patch.dict(COMMIT["commit"]["verification"], verified=False):
-            self.assertEqual(policy.route(self.event, self.hub), "review")
-        with patch.object(policy, "git", side_effect=[BASE, "composer.lock\nscripts/workflow.py"]):
-            self.assertEqual(policy.route(self.event, self.hub), "review")
+    @patch.dict(os.environ, GITHUB_RUN_ID="123")
+    @patch.object(policy, "validate_evidence")
+    def test_manual_requires_owner_review_and_current_evidence(self, evidence):
+        review = {"state": "approved", "user": {"login": "fuseprods"},
+                  "environments": [{"name": "laracloak-dependency-review"}]}
+        self.hub.api.side_effect = None
+        for reviews in ([], [{**review, "state": "rejected"}], [{**review, "user": {"login": "someone"}}],
+                        [{**review, "environments": [{"name": "other"}]}]):
+            self.hub.api.return_value = reviews
+            with self.assertRaises(policy.WorkflowError):
+                policy.authorize(PR, "manual", self.hub)
+        evidence.assert_not_called()
+        self.hub.api.return_value = [review]
+        policy.authorize(PR, "manual", self.hub)
+        self.hub.api.assert_called_with(f"{merge.API}/actions/runs/123/approvals")
+        evidence.assert_called_once_with(PR, self.hub, policy.RULES)
+        evidence.side_effect = policy.WorkflowError("Stale SHA")
+        with self.assertRaises(policy.WorkflowError):
+            policy.authorize(PR, "manual", self.hub)
+
+    def test_no_false_success_for_unrelated_or_blocked(self):
+        with patch.object(policy, "git", side_effect=[BASE, BASE, "composer.lock\nscripts/workflow.py"]):
+            self.assertEqual(policy.authorization(PR, "clean", self.hub), "manual")
         self.pr["labels"] = [{"name": "blocked"}]
-        self.assertEqual(policy.route(self.event, self.hub), "review")
-        self.event.update(action="edited", changes={"body": {"from": "<!-- laracloak-workflow"}})
-        self.assertEqual(policy.route(self.event, self.hub), "manual")
+        with self.assertRaises(policy.WorkflowError):
+            policy.authorize(self.pr, "automatic", self.hub)
+        with self.assertRaises(policy.WorkflowError):
+            policy.authorization(PR, "incomplete", self.hub)
 
     def test_only_compatible_versions_and_manifest_changes(self):
         for old, new in [("1.0.0", "2.0.0"), ("1.1.1", "1.1.0"), ("0.1.2", "0.2.0"),
@@ -104,9 +112,9 @@ class PolicyTests(unittest.TestCase):
         for old, new in [(None, {"version": "1.1.0"}), ({"version": "1.1.0"}, None),
                          ({"version": "1.1.0"}, {"version": "1.1.0", "integrity": "changed"}),
                          ({"version": "1.1.0"}, {"version": "2.0.0"})]:
-            with patch.object(policy, "git", side_effect=[BASE, "package-lock.json"]), \
+            with patch.object(policy, "git", side_effect=[BASE, BASE, "package-lock.json"]), \
                     patch.object(policy, "changes", return_value=[("package-lock.json", "a", old, new)]):
-                self.assertEqual(policy.route(self.event, self.hub), "review")
+                self.assertEqual(policy.authorization(PR, "clean", self.hub), "manual")
 
     def test_npm_integrity_and_composer_source_checked(self):
         stamp = "2026-01-01T00:00:00Z"
@@ -128,21 +136,64 @@ class PolicyTests(unittest.TestCase):
         change = ("package-lock.json", "node_modules/a/node_modules/b", None, {"version": "1.0.0"})
         with patch.object(policy, "changes", return_value=[change]), \
                 patch.object(policy, "publication", return_value=now - timedelta(days=7)):
-            self.assertFalse(policy.ready(BASE, HEAD, now - timedelta(seconds=1)))
-            self.assertTrue(policy.ready(BASE, HEAD, now))
+            self.assertEqual(policy.release_deadline(BASE, HEAD, now), now)
+            actions = [("a/b", now - timedelta(days=2))]
+            self.assertEqual(policy.release_deadline(BASE, HEAD, now, actions), now + timedelta(days=5))
 
-    @patch.object(policy, "audit", return_value=Report(unavailable={"composer"}))
-    @patch.object(policy, "ready", return_value=False)
-    def test_block_before_installation_and_retry_network_failure(self, ready, audit):
-        self.assertEqual(policy.preflight(PR), "waiting")
-        audit.assert_not_called()
-        ready.side_effect = URLError("unavailable")
-        self.assertEqual(policy.preflight(PR), "waiting")
-        ready.side_effect = None
-        ready.return_value = True
-        self.assertEqual(policy.preflight(PR), "waiting")
-        with self.assertRaises(policy.WorkflowError):
-            policy.preflight(None)
+    def test_action_tag_must_match_published_commit(self):
+        path = ".github/workflows/test.yml"
+        entry = f"  - uses: a/b@{HEAD} # v1.2.3"
+        release = {"tag_name": "v1.2.3", "published_at": "2026-01-01T00:00:00Z"}
+        for sha in [HEAD, BASE]:
+            self.hub.api.side_effect = [release, {"sha": sha}]
+            with patch.object(policy, "git", side_effect=[path, entry, ""]):
+                actions = policy.action_publications(BASE, HEAD, self.hub)
+                if sha == HEAD:
+                    self.assertEqual(list(actions)[0][1], datetime.fromisoformat(release["published_at"]))
+                else:
+                    with self.assertRaises(policy.WorkflowError):
+                        list(actions)
+
+    @patch.object(policy, "summary")
+    @patch.object(policy, "output")
+    @patch.object(policy, "release_deadline")
+    def test_wait_rounds_up_without_waiving_cooldown(self, deadline, output, summary):
+        for hours, days in ((-1, 0), (1, 1), (25, 2), (167, 7)):
+            deadline.return_value = datetime.now(timezone.utc) + timedelta(hours=hours)
+            policy.plan(PR, self.hub)
+            output.assert_any_call("days", days)
+            output.reset_mock()
+
+    @patch.object(policy, "summary")
+    @patch.object(policy, "output")
+    @patch.object(policy, "release_deadline", return_value=None)
+    @patch.object(policy, "git", return_value=BASE)
+    def test_branch_dispatch_cannot_skip_release_dates(self, git, deadline, output, summary):
+        policy.plan(None, self.hub, dispatch_ref="refs/heads/dependabot/npm_and_yarn/example")
+        git.assert_called_once_with("merge-base", "origin/main", "HEAD")
+        self.assertEqual(deadline.call_args.args[:2], (BASE, "HEAD"))
+
+    def test_quality_gate_rejects_missing_skipped_or_failed_job(self):
+        workflows = policy.CONFIG.parent / "workflows"
+        verify = (workflows / "deploy.yml").read_text(encoding="utf-8")
+        trace = (workflows / "traceability.yml").read_text(encoding="utf-8")
+        self.assertEqual(set(policy.RULES["required_checks"]),
+                         {"Work traceability", "Quality gate", "Merge authorization"})
+        self.assertIn("    name: Work traceability\n", trace)
+        self.assertIn("github.event_name == 'pull_request' && 'Merge authorization'", verify)
+        self.assertIn("'Quality gate'", verify)
+        script = textwrap.dedent(verify.split("python3 - <<'PY'\n")[-1].split("          PY")[0])
+        results = {job: {"result": "success"} for job in ("preflight", "configuration", "frontend", "php", "browser")}
+        with patch.dict(os.environ, RESULTS=json.dumps(results)):
+            exec(script, {})
+        for job in results:
+            for status in ("skipped", "failure", "cancelled", None):
+                changed = dict(results)
+                del changed[job]
+                if status:
+                    changed[job] = {"result": status}
+                with patch.dict(os.environ, RESULTS=json.dumps(changed)), self.assertRaises(SystemExit):
+                    exec(script, {})
 
 
 class MergeTests(unittest.TestCase):
@@ -150,7 +201,7 @@ class MergeTests(unittest.TestCase):
         self.enterContext(redirect_stdout(StringIO()))
         self.hub = Mock()
         for attr, value in (("current_checks", CHECKS), ("git", BASE), ("eligible", True),
-                            ("ready", True), ("audit", Report())):
+                            ("release_deadline", None), ("audit", Report())):
             setattr(self, attr, self.enterContext(patch.object(merge, attr, return_value=value)))
 
     def test_skipped_missing_failed_or_pending_cannot_merge(self):
@@ -160,12 +211,12 @@ class MergeTests(unittest.TestCase):
         self.assertFalse(merge.successful(CHECKS[1:]))
         self.assertFalse(merge.successful(CHECKS + CHECKS))
 
-    @patch.object(merge, "retry")
+    @patch.object(merge, "refresh_authorization")
     def test_new_advisory_or_head_change_cannot_merge(self, retry):
         self.hub.api.return_value = PR
         self.audit.return_value = Report(findings={"new"})
         self.assertFalse(merge.process(self.hub, 45, BASE))
-        retry.assert_called_once_with(self.hub, CHECKS[0], HEAD, invalidate=True)
+        retry.assert_called_once_with(self.hub, CHECKS[0], HEAD)
         self.hub.api.assert_called_once()
         self.audit.return_value = Report()
         self.hub.api.side_effect = [PR, {**PR, "head": {"sha": "c" * 40}}]
@@ -173,40 +224,30 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(self.hub.api.call_count, 3)
 
     @patch("dependency_audit.git", return_value="composer.lock")
-    @patch.object(merge, "retry")
+    @patch.object(merge, "refresh_authorization")
     def test_inherited_advisories_allow_validation_but_never_automatic_merge(self, retry, git):
         report = Report({"old"}, evidence={"old": {"same"}})
         self.audit.return_value = report
         self.hub.api.return_value = PR
         self.assertFalse(merge.process(self.hub, 45, BASE))
-        retry.assert_called_once_with(self.hub, CHECKS[0], HEAD, invalidate=True)
+        retry.assert_called_once_with(self.hub, CHECKS[0], HEAD)
         retry.reset_mock()
-        self.current_checks.return_value = [{**CHECKS[0], "state": "FAILURE"}]
-        self.assertFalse(merge.process(self.hub, 45, BASE))
-        retry.assert_not_called()
-        self.current_checks.return_value = [WAIT]
-        self.assertFalse(merge.process(self.hub, 45, BASE))
-        retry.assert_called_once_with(self.hub, WAIT, HEAD)
-        self.assertEqual(self.hub.api.call_count, 3)
-
-    def test_waiting_run_retried_only_on_matching_sha(self):
-        self.current_checks.return_value = [WAIT]
-        run = {"head_sha": HEAD, "event": "pull_request", "conclusion": "success",
-               "created_at": datetime.now(timezone.utc).isoformat(),
-               "path": ".github/workflows/deploy.yml"}
-        self.hub.api.side_effect = [PR, run, {}, PR, {**run, "head_sha": BASE}]
-        self.hub.pages.return_value = [{"name": merge.WAITING, "conclusion": "success"}]
-        for _ in range(2):
+        for state in ("WAITING", "FAILURE", "SKIPPED"):
+            self.current_checks.return_value = [{**CHECKS[0], "state": state}] + CHECKS[1:]
             self.assertFalse(merge.process(self.hub, 45, BASE))
+        retry.assert_not_called()
+
+    def test_refresh_only_matching_completed_successful_run(self):
+        now = datetime.now(timezone.utc)
+        run = {"head_sha": HEAD, "event": "pull_request", "conclusion": "success",
+               "created_at": now.isoformat(), "path": ".github/workflows/deploy.yml"}
+        self.hub.pages.return_value = [{"name": "Merge authorization", "id": 456, "conclusion": "success"}]
+        for changes in ({"head_sha": BASE}, {"event": "push"}, {"conclusion": "failure"},
+                        {"created_at": (now - timedelta(days=31)).isoformat()}, {}):
+            self.hub.api.return_value = {**run, **changes}
+            merge.refresh_authorization(self.hub, CHECKS[0], HEAD)
         self.assertEqual(self.hub.api.call_args_list.count(
             call(merge.API + "/actions/runs/123/rerun", method="POST")), 1)
-
-    def test_waiting_does_not_override_real_failure(self):
-        self.current_checks.return_value = [WAIT, {**CHECKS[0], "state": "FAILURE"},
-                                            {**CHECKS[-1], "state": "FAILURE"}]
-        self.hub.api.return_value = PR
-        self.assertFalse(merge.process(self.hub, 45, BASE))
-        self.hub.api.assert_called_once()
 
     def test_manual_update_never_audited_in_privileged_context(self):
         self.eligible.return_value = False
@@ -215,23 +256,19 @@ class MergeTests(unittest.TestCase):
         self.audit.assert_not_called()
         self.hub.api.assert_called_once()
 
-    def test_recover_revoked_gate_but_not_test_failure_or_expired_run(self):
-        now = datetime.now(timezone.utc)
-        run = {"head_sha": HEAD, "event": "pull_request", "conclusion": "failure",
-               "created_at": now.isoformat(), "path": ".github/workflows/deploy.yml"}
-        self.current_checks.return_value = [{**WAIT, "name": "Quality gate", "state": "FAILURE"}]
-        self.hub.api.side_effect = [PR, run, {}, PR, run, PR,
-                                   {**run, "created_at": (now - timedelta(days=31)).isoformat()}]
-        revoked = {"name": "Quality gate", "conclusion": "failure", "steps": [
-            {"name": "Invalidate previous dependency approval", "conclusion": "failure"}]}
-        self.hub.pages.side_effect = [[revoked], [{**revoked, "steps": []}]]
-        for _ in range(3):
-            self.assertFalse(merge.process(self.hub, 45, BASE))
-        self.assertEqual(self.hub.api.call_args_list.count(
-            call(merge.API + "/actions/runs/123/rerun", method="POST")), 1)
+    def test_cooldown_incomplete_audit_and_late_check_regression(self):
+        self.hub.api.return_value = PR
+        self.release_deadline.return_value = datetime.now(timezone.utc) + timedelta(hours=1)
+        self.assertFalse(merge.process(self.hub, 45, BASE))
+        self.audit.assert_not_called()
+        self.release_deadline.return_value = None
+        self.audit.return_value = Report(unavailable={"npm"})
+        self.assertFalse(merge.process(self.hub, 45, BASE))
+        self.audit.return_value = Report()
+        self.current_checks.side_effect = [CHECKS, CHECKS[1:]]
+        self.assertFalse(merge.process(self.hub, 45, BASE))
 
-    def test_verified_squash_and_explicit_deployment_even_after_a_wait(self):
-        self.current_checks.return_value = [WAIT] + CHECKS
+    def test_verified_squash_and_explicit_deployment(self):
         self.hub.api.side_effect = [PR, PR, {"merged": True, "sha": "c" * 40}, {}]
         self.assertTrue(merge.process(self.hub, 45, BASE))
         self.audit.assert_called_once_with(HEAD)
@@ -245,5 +282,23 @@ class MergeTests(unittest.TestCase):
             {"id": 8, "status": "completed", "event": "workflow_dispatch", "conclusion": "failure"}]}]
         self.assertFalse(merge.delivered(self.hub, BASE))
         self.hub.pages.return_value = []
-        with self.assertRaises(policy.WorkflowError):
-            merge.delivered(self.hub, BASE)
+        self.assertFalse(merge.delivered(self.hub, BASE))
+        self.assertEqual(self.hub.api.call_count, 5)
+
+    def test_screenshot_capture_does_not_replace_main_delivery(self):
+        run = {"id": 8, "status": "completed", "event": "workflow_dispatch", "conclusion": "success"}
+        self.hub.api.side_effect = [[{**PR, "merge_commit_sha": BASE}], {"workflow_runs": [run, {**run, "id": 7}]}]
+        self.hub.pages.side_effect = [[{"name": "Candidate baseline capture", "conclusion": "success"}],
+                                      [{"name": name, "conclusion": "success"}
+                                       for name in ("Quality gate", "Publish documentation")]]
+        self.assertTrue(merge.delivered(self.hub, BASE))
+
+    @patch.dict(os.environ, GITHUB_EVENT_NAME="schedule", GITHUB_REPOSITORY=policy.REPO,
+                GITHUB_REF="refs/heads/main", GITHUB_SHA=BASE)
+    @patch.object(merge, "GitHub")
+    @patch.object(merge, "delivered", return_value=True)
+    @patch.object(merge, "process", side_effect=[policy.WorkflowError("Stale PR"), True])
+    def test_unavailable_pr_does_not_block_the_next_update(self, process, delivered, github):
+        github.return_value.pages.return_value = [PR, {**PR, "number": 46}, {**PR, "number": 47}]
+        merge.main()
+        self.assertEqual(process.call_args_list, [call(github.return_value, n, BASE) for n in (45, 46)])

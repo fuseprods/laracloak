@@ -58,7 +58,7 @@ Las pruebas cubren pantallas por rol, respuestas publicadas, estados vacíos bil
 
 Las referencias de `tests/Browser/snapshots/chromium/` pertenecen a Ubuntu 24.04 con la versión anclada de Chromium de Playwright. No las sustituyas por capturas de Windows.
 
-1. Lanza manualmente el workflow de verificación sobre la rama de trabajo con `update_visual_baselines=true`.
+1. Lanza manualmente el workflow de verificación sobre la rama de trabajo con `update_visual_baselines=true`. Fuera de `main`, la ejecución manual comprueba las fechas de publicación respecto al antepasado común con `main` y no acredita la calidad ni autoriza la fusión de la PR.
 2. Descarga `candidate-visual-baselines` y compara cada imagen con `mockups/interfaz/` y los cambios buscados.
 3. Incorpora al commit los PNG revisados. Los cambios de navegador, runner o fuentes requieren revisar de nuevo las referencias.
 4. Exige que el PR normal pase sin `--update-snapshots`.
@@ -67,9 +67,11 @@ La captura de referencias no hace commits ni despliega documentación. Su check 
 
 ## Verificación y publicación
 
-Dependabot agrupa las actualizaciones de seguridad por separado para Composer y npm. Una corrección puede publicarse durante el plazo de espera de otro paquete. Los siete días se aplican a las versiones modificadas. Superar CI con avisos heredados nunca autoriza la fusión automática.
+Dependabot agrupa las actualizaciones de seguridad por separado para Composer y npm. En las PR del bot, **Check release dates** consulta en Packagist y npm los paquetes modificados, incluidas las dependencias de desarrollo y las transitivas. Al fijar una Action nueva, indica en un comentario junto al SHA completo la etiqueta de la versión oficial. CI verifica la etiqueta y la fecha de publicación de la versión estable en GitHub.
 
-CI lee los informes JSON de Composer y npm antes de instalar paquetes para PHP, las compilaciones o las pruebas de navegador. Compara los avisos de la PR con los del commit base. Las mismas reglas se aplican a las PR de colaboradores y de Dependabot.
+El plazo vence siete días después de la publicación más reciente. Si queda tiempo, **Wait for the seven-day release window** elige un entorno de GitHub entre `laracloak-wait-1d` y `laracloak-wait-7d`. Configura cada temporizador con los días que indica su nombre. El redondeo al día entero superior añade menos de 24 horas. La tarea se reanuda automáticamente y vuelve a comprobar el plazo antes de instalar. Si se reanuda antes de tiempo, el control falla. Revisa la configuración del temporizador antes de reintentar.
+
+**Audit locked dependencies** lee los informes JSON de Composer y npm antes de instalar y compara los avisos de la PR con los del commit base. Las mismas reglas se aplican a las PR de colaboradores y de Dependabot.
 
 | Resultado de la auditoría | Efecto en la PR |
 | --- | --- |
@@ -78,13 +80,13 @@ CI lee los informes JSON de Composer y npm antes de instalar paquetes para PHP, 
 | Algún informe está incompleto | La instalación y la fusión quedan bloqueadas hasta superar ambas auditorías. |
 | Ambos informes están limpios | Se puede instalar cuando se cumplan los requisitos de antigüedad. |
 
-La auditoría diaria de `main` mantiene una sola issue de seguimiento creada por el bot. Si una auditoría sigue incompleta tras los reintentos, el workflow informa por separado del problema del servicio en esa misma issue y mantiene abiertos los avisos existentes. En cada push se compara con el extremo anterior de la rama y en `workflow_dispatch` con el commit padre. Los avisos nuevos, los paquetes modificados con avisos pendientes y los informes incompletos bloquean la publicación. La ejecución diaria registra los avisos y ejecuta la matriz de pruebas cuando ambos informes están completos.
+Si el servicio de auditoría sigue sin estar disponible tras los reintentos, el control falla y la instalación queda bloqueada. Reintenta cuando se recupere el servicio. Investiga los fallos de las pruebas en los registros de cada tarea antes de repetir CI.
 
-`Dependency audit pending` indica que la auditoría programada está incompleta. Las PR del bot en espera muestran `Dependabot waiting`. Ninguno de estos estados satisface `Quality gate`. Consulta las [instrucciones de reintento](./contributing.md#ci-revision-y-aprobacion).
+Tras superar la comparación, **Quality gate** exige validar la configuración y las traducciones, probar cuatro combinaciones PHP/base de datos, compilar la aplicación y la documentación, y superar pruebas funcionales y visuales con Chromium. Las PR de Dependabot, la ejecución diaria y `full_browsers=true` añaden Firefox, WebKit y pruebas táctiles. Si falla, se cancela o se omite una tarea obligatoria, el control queda sin superar.
 
-Tras superar la comparación, las PR ejecutan cuatro combinaciones PHP/base de datos, compilaciones de aplicación y documentación, y pruebas funcionales y visuales con Chromium. CI también comprueba la configuración y las traducciones. Las PR de Dependabot, la ejecución diaria y `full_browsers=true` añaden Firefox, WebKit y pruebas táctiles.
+Protege `main` con [los tres controles](./contributing.md#ci-revision-y-aprobacion). **Work traceability** se ejecuta de forma independiente. **Merge authorization** se ejecuta tras Quality gate. Configura `laracloak-dependency-review` con `fuseprods` como revisor obligatorio para las PR del bot que requieran revisión manual, incluidas las que tengan avisos heredados. Deja `laracloak-verification` sin reglas de protección para las demás PR. Mantén todos los entornos de espera y revisión sin secretos y usa `deployment: false`.
 
-Protege `main` con `Quality gate` y `Work traceability`. Si falla, se cancela o se omite una tarea obligatoria, el control queda sin superar. Solo las [actualizaciones de Dependabot que cumplen los requisitos](./contributing.md#revision-automatica) pueden integrarse automáticamente. En las PR del bot, `Awaiting coordinator review` deja la trazabilidad pendiente hasta que el coordinador aporte las evidencias.
+La auditoría diaria de `main` mantiene una sola issue de seguimiento creada por el bot. Registra por separado los fallos del servicio en esa issue y mantiene abiertos los avisos existentes mientras haya informes incompletos. Los informes completos permiten ejecutar la matriz diaria de pruebas con avisos pendientes. En cada push se compara con el extremo anterior de la rama y en `workflow_dispatch` con el commit padre. Los avisos nuevos, los paquetes modificados con avisos pendientes y los informes incompletos bloquean la publicación.
 
 Solo las ejecuciones correctas de `main` iniciadas por push o `workflow_dispatch` pueden publicar `docs/.vitepress/dist` en Pages tras superar el control. Las PR y las ejecuciones programadas no despliegan directamente. Laravel permanece local. Los jobs de compilación solo pueden leer el repositorio. Únicamente el despliegue de Pages recibe `pages:write` e `id-token:write`.
 
