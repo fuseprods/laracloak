@@ -113,7 +113,7 @@ Protege `main` con tres controles obligatorios. Cada uno tiene una función dist
 
 | Control | Qué comprueba |
 | --- | --- |
-| **Work traceability** | En una PR auténtica de Dependabot sin metadatos del coordinador, un único commit del bot firmado y verificado acredita su procedencia aunque se requiera revisión manual. Las PR de colaboradores, las que contienen varios commits o uno sin verificar y las que incluyen evidencias del coordinador requieren una issue abierta, la rama correcta, la declaración documental y los resultados locales del SHA actual. |
+| **Work traceability** | Un commit firmado y verificado de Dependabot acredita su procedencia. **Update branch** permite incorporar `main` a la rama del bot varias veces. GitHub debe firmar cada fusión y su contenido debe coincidir exactamente con el que genera Git sin conflictos. Estas PR sincronizadas requieren aprobación manual. Las PR de colaboradores, las que tienen otro historial y las que incluyen metadatos del coordinador requieren una issue abierta, la rama correcta, la declaración documental y los resultados locales del SHA actual. |
 | **Quality gate** | La [comparación de auditorías y la matriz completa de pruebas](./testing.md#verificacion-y-publicacion) deben superarse con independencia de la aprobación. Las capturas candidatas no satisfacen este control. |
 | **Merge authorization** | Tras superar Quality gate, las PR del bot con avisos heredados o fuera de la política automática esperan revisión en `laracloak-dependency-review`. El resto usa `laracloak-verification` sin solicitar revisión. El control comprueba el SHA actual y la vía de autorización. |
 

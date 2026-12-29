@@ -113,7 +113,7 @@ Protect `main` with three required checks. Each has a separate purpose.
 
 | Check | What it verifies |
 | --- | --- |
-| **Work traceability** | For an authentic Dependabot PR without coordinator metadata, a single verified, signed bot commit proves its origin even when a manual decision is needed. Human PRs, unverified or multiple commits and PRs with coordinator evidence require the open issue, branch, documentation declaration and local results for the current SHA. |
+| **Work traceability** | A verified, signed Dependabot commit proves its origin. GitHub’s **Update branch** can merge `main` into the bot branch repeatedly. Each merge must be signed by GitHub and reproduce Git’s clean merge exactly. These synchronized PRs require manual approval. Human PRs, other histories and PRs with coordinator metadata require an open issue, the correct branch, a documentation declaration and local results for the current SHA. |
 | **Quality gate** | The [audit comparison and full test matrix](./testing.md#continuous-verification-and-delivery) must pass independently of approval. Candidate screenshots cannot satisfy this check. |
 | **Merge authorization** | After a successful Quality gate, a bot PR with inherited advisories or outside the automatic policy waits for review in `laracloak-dependency-review`. Other PRs use `laracloak-verification` without a reviewer prompt. The check verifies the current SHA and authorization route. |
 

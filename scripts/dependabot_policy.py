@@ -54,19 +54,34 @@ def npm_manifest_ok(old, new):
     return old == new
 
 
-def signed_update(pr, hub):
-    if pr["commits"] != 1:
-        return False
-    head = pr["head"]["sha"]
-    commit = hub.api(f"repos/{REPO}/commits/{head}")
-    if (commit["sha"] != head or (commit.get("author") or {}).get("login") != BOT
-            or (commit.get("committer") or {}).get("login") != "web-flow"
-            or not commit["commit"]["verification"]["verified"] or len(commit["parents"]) != 1):
-        return False
-    base = git("merge-base", pr["base"]["sha"], head)
-    if base != commit["parents"][0]["sha"]:
-        return False
-    return True
+def verified_provenance(pr, hub):
+    """Walk signed GitHub synchronizations back to the original bot commit."""
+    base, head = pr["base"]["sha"], pr["head"]["sha"]
+    for remaining in range(pr["commits"], 0, -1):
+        commit = hub.api(f"repos/{REPO}/commits/{head}")
+        if (commit["sha"] != head or (commit.get("committer") or {}).get("login") != "web-flow"
+                or not commit["commit"]["verification"]["verified"]):
+            return False
+        parents = [p["sha"] for p in commit["parents"]]
+        if remaining == 1:
+            return ((commit.get("author") or {}).get("login") == BOT and len(parents) == 1
+                    and git("merge-base", base, head) == parents[0])
+        if len(parents) != 2:
+            return False
+        previous, upstream = parents
+        # Each Update branch must advance along main, even if main has since moved.
+        if (git("merge-base", base, upstream) != upstream
+                or git("merge-base", previous, upstream) == upstream):
+            return False
+        # Conflicts make merge-tree exit nonzero. Even a signed merge cannot add edits.
+        try:
+            expected = git("merge-tree", "--write-tree", previous, upstream)
+        except WorkflowError as error:
+            raise WorkflowError("Cannot reproduce a clean merge from main. Check conflicts and Git history.") from error
+        if expected != git("rev-parse", head + "^{tree}"):
+            return False
+        head, base = previous, upstream
+    return False
 
 
 def eligible(pr, hub):
@@ -75,7 +90,8 @@ def eligible(pr, hub):
             or any(label["name"] == "blocked" for label in pr.get("labels", []))
             or "laracloak-workflow" in (pr.get("body") or "")):
         return False
-    if not signed_update(pr, hub) or git("merge-base", pr["base"]["sha"], pr["head"]["sha"]) != pr["base"]["sha"]:
+    if (pr["commits"] != 1 or not verified_provenance(pr, hub)
+            or git("merge-base", pr["base"]["sha"], pr["head"]["sha"]) != pr["base"]["sha"]):
         return False
     head = pr["head"]["sha"]
     base = pr["base"]["sha"]
@@ -183,8 +199,10 @@ def trace(pr, hub):
     if not is_dependabot(pr, RULES) or "laracloak-workflow" in (pr.get("body") or ""):
         validate_evidence(pr, hub, RULES)
         return "Coordinator evidence verified for this SHA."
-    if not signed_update(pr, hub):
-        raise WorkflowError("Unverified or multi-commit update. Attach coordinator evidence for this SHA.")
+    if not verified_provenance(pr, hub):
+        raise WorkflowError("Cannot verify the bot commit and clean main syncs. Attach coordinator evidence for this SHA.")
+    if pr["commits"] > 1:
+        return "Verified the signed Dependabot commit and clean main synchronizations. Manual approval required."
     return "Verified the signed Dependabot commit, repository, branch and base."
 
 
