@@ -1,6 +1,7 @@
 """Exercise policy and scheduled maintenance without credentials, network or package installs."""
 from copy import deepcopy
 from contextlib import redirect_stdout
+from functools import partial
 from io import StringIO
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -10,6 +11,7 @@ from unittest.mock import Mock, call, patch
 import json
 import os
 import textwrap
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import dependabot_policy as policy
@@ -194,6 +196,102 @@ class PolicyTests(unittest.TestCase):
                     changed[job] = {"result": status}
                 with patch.dict(os.environ, RESULTS=json.dumps(changed)), self.assertRaises(SystemExit):
                     exec(script, {})
+
+
+class SynchronizationTests(unittest.TestCase):
+    """Use real Git trees for Update branch, mocking only GitHub identity and signatures."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.git = partial(policy.git, "-C", str(self.root))
+        self.git("init", "-b", "main")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.git("config", "commit.gpgsign", "false")
+        self.commits = {}
+        self.hub = Mock()
+        self.hub.api.side_effect = lambda path: self.commits[path.rsplit("/", 1)[1]]
+        self.pr = deepcopy(PR)
+        self.base = self.commit("package.json", "original")
+        self.git("switch", "-c", "update")
+        self.bot = self.commit("package.json", "updated")
+        self.record(self.bot, [self.base], policy.BOT)
+        self.git("switch", "main")
+        self.main = self.commit("guide.md", "first")
+        self.sync(self.bot, self.main)
+
+    def commit(self, path, text):
+        (self.root / path).write_text(text, encoding="utf-8")
+        self.git("add", path)
+        self.git("commit", "-m", "Fixture")
+        return self.git("rev-parse", "HEAD")
+
+    def record(self, sha, parents, author="fuseprods"):
+        self.commits[sha] = {**deepcopy(COMMIT), "sha": sha, "author": {"login": author},
+                             "parents": [{"sha": parent} for parent in parents]}
+        self.pr["head"]["sha"] = sha
+
+    def sync(self, previous, main):
+        self.git("switch", "update")
+        self.git("merge", "--no-edit", main)
+        sha = self.git("rev-parse", "HEAD")
+        self.record(sha, [previous, main])
+        self.pr["base"]["sha"] = main
+        self.pr["commits"] += 1
+        return sha
+
+    def trace(self):
+        with patch.object(policy, "git", new=self.git):
+            return policy.trace(self.pr, self.hub)
+
+    def test_clean_syncs_stay_manual_even_on_a_clean_audit(self):
+        first = self.pr["head"]["sha"]
+        self.assertIn("Manual approval", self.trace())
+        self.git("switch", "main")
+        newer = self.commit("guide.md", "second")
+        self.pr["base"]["sha"] = newer
+        self.assertIn("Manual approval", self.trace())
+        self.sync(first, newer)
+        self.assertIn("Manual approval", self.trace())
+        self.assertEqual(policy.authorization(self.pr, "clean", self.hub), "manual")
+        self.assertEqual(policy.authorization(self.pr, "inherited", self.hub), "manual")
+
+    def test_signed_merge_must_reproduce_the_clean_tree(self):
+        (self.root / "extra.txt").write_text("unrelated edit", encoding="utf-8")
+        self.git("add", "extra.txt")
+        self.git("commit", "--amend", "--no-edit")
+        self.record(self.git("rev-parse", "HEAD"), [self.bot, self.main])
+        with self.assertRaises(policy.WorkflowError):
+            self.trace()
+
+    def test_manual_conflict_resolution_requires_evidence(self):
+        previous = self.pr["head"]["sha"]
+        self.git("switch", "main")
+        upstream = self.commit("package.json", "conflicting change")
+        # Simulate a signed conflict resolution that keeps the PR version.
+        resolved = self.git("commit-tree", previous + "^{tree}", "-p", previous, "-p", upstream, "-m", "Resolve")
+        self.record(resolved, [previous, upstream])
+        self.pr["base"]["sha"] = upstream
+        self.pr["commits"] += 1
+        with self.assertRaisesRegex(policy.WorkflowError, "clean merge"):
+            self.trace()
+
+    def test_reject_foreign_parent_or_unsigned_history(self):
+        merge_sha = self.pr["head"]["sha"]
+        for sha in (merge_sha, self.bot):
+            with patch.dict(self.commits[sha]["commit"]["verification"], verified=False):
+                with self.assertRaises(policy.WorkflowError):
+                    self.trace()
+        with patch.dict(self.commits[merge_sha], committer={"login": "someone"}):
+            with self.assertRaises(policy.WorkflowError):
+                self.trace()
+        with patch.dict(self.commits[self.bot], author={"login": "someone"}):
+            with self.assertRaises(policy.WorkflowError):
+                self.trace()
+        # The same clean merge from a branch outside the configured base must fail.
+        self.pr["base"]["sha"] = self.base
+        with self.assertRaises(policy.WorkflowError):
+            self.trace()
 
 
 class MergeTests(unittest.TestCase):
