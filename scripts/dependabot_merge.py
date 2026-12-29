@@ -5,24 +5,23 @@ import re
 import subprocess
 from urllib.error import URLError
 
-from dependabot_policy import REPO, RULES, audit, eligible, ready, current_checks
+from dependabot_policy import REPO, RULES, audit, eligible, release_deadline
 from dependency_audit import classify
-from workflow import GitHub, WorkflowError, git, is_dependabot
+from workflow import GitHub, WorkflowError, current_checks, git, is_dependabot
 
 API = "repos/" + REPO
 VERIFY = "Verify Laracloak and deploy documentation"
-WAITING = "Dependabot waiting"
 
 
 def successful(checks):
     required = set(RULES["required_checks"]) | {
-        "Check release age and audit lockfiles", "Classify PR",
+        "Check release dates", "Audit locked dependencies",
         "Browser / chromium", "Browser / firefox", "Browser / webkit", "Browser / touch",
     }
     seen = set()
     for check in checks:
         if check["name"] in required:
-            expected = "Work traceability" if check["name"] in ("Classify PR", "Work traceability") else VERIFY
+            expected = "Work traceability" if check["name"] == "Work traceability" else VERIFY
             if check["workflow"] != expected or check["state"] != "SUCCESS" or check["name"] in seen:
                 return False
             seen.add(check["name"])
@@ -31,33 +30,23 @@ def successful(checks):
     return seen == required
 
 
-def retry(hub, check, sha, *, invalidate=False):
+def refresh_authorization(hub, check, sha):
     # The check URL must identify a real, completed PR run of this workflow at this SHA.
-    match = re.fullmatch(rf"https://github.com/{REPO}/actions/runs/(\d+)/job/\d+", check["link"])
+    match = re.fullmatch(rf"https://github.com/{REPO}/actions/runs/(\d+)/job/(\d+)", check["link"])
     if not match or check["workflow"] != VERIFY:
         return
     path = f"{API}/actions/runs/{match[1]}"
     run = hub.api(path)
     if (run["head_sha"] != sha or run["event"] != "pull_request"
-            or run["path"] != ".github/workflows/deploy.yml" or run["conclusion"] not in ("success", "failure")):
+            or run["path"] != ".github/workflows/deploy.yml" or run["conclusion"] != "success"):
         return
     if datetime.now(timezone.utc) >= datetime.fromisoformat(run["created_at"]) + timedelta(days=30):
         print(f"::warning::Run {match[1]} expired. A fresh Dependabot commit or rebase is required.")
         return
     jobs = hub.pages(path + "/jobs?filter=latest&per_page=100")
-    if run["conclusion"] == "success":
-        expected = "Quality gate" if invalidate else WAITING
-        if not any(j["name"] == expected and j["conclusion"] == "success" for j in jobs):
-            return
-    else:
-        if invalidate:
-            return
-        # A previously green gate can be revoked while waiting. Never retry a test failure.
-        failed = [j for j in jobs if j["conclusion"] == "failure"]
-        if (len(failed) != 1 or failed[0]["name"] != "Quality gate"
-                or not any(step["name"] == "Invalidate previous dependency approval"
-                           and step["conclusion"] == "failure" for step in failed[0]["steps"])):
-            return
+    if not any(j["name"] == "Merge authorization" and j["id"] == int(match[2])
+               and j["conclusion"] == "success" for j in jobs):
+        return
     hub.api(path + "/rerun", method="POST")
 
 
@@ -65,49 +54,28 @@ def process(hub, number, base):
     path = f"{API}/pulls/{number}"
     pr = hub.api(path)
     if (not is_dependabot(pr, RULES) or pr["state"] != "open" or pr["draft"]
-            or pr["base"]["sha"] != base):
+            or pr["base"]["sha"] != base or pr["mergeable_state"] != "clean"):
         return False
     sha = pr["head"]["sha"]
-    checks = current_checks(hub, number)
-    waiting = next((c for c in checks if c["name"] == WAITING), None)
-    gate = next((c for c in checks if c["name"] == "Quality gate"), None)
-    if gate:
-        waiting = gate if gate["state"] == "FAILURE" else None
-        if waiting and any(c["state"] == "FAILURE" and c["name"] != "Quality gate" for c in checks):
-            return False
-    if not waiting and not successful(checks):
+    checks = current_checks(hub, number, REPO)
+    if not successful(checks) or not eligible(pr, hub):
         return False
-    if git("merge-base", base, sha) != base:
-        return False  # Dependabot must rebase and CI must verify the new commit.
-    if not eligible(pr, hub):
-        if waiting:
-            # The normal read-only workflow owns checks for manually reviewed updates.
-            retry(hub, waiting, sha)
+    now = datetime.now(timezone.utc)
+    deadline = release_deadline(base, sha, now)
+    if deadline and now < deadline:
         return False
-    if not waiting and pr["mergeable_state"] != "clean":
-        return False
-    decision = (classify(audit(sha), base, sha, scan=audit)
-                if ready(base, sha, datetime.now(timezone.utc)) else "cooldown")
-    if decision == "inherited":
-        if gate and gate["state"] == "SUCCESS":
-            retry(hub, gate, sha, invalidate=True)
-        elif waiting and not gate:
-            retry(hub, waiting, sha)
-        print(f"PR #{number} needs manual approval for inherited advisories.")
-        return False
+    decision = classify(audit(sha), base, sha, scan=audit)
     if decision != "clean":
-        print(f"PR #{number} still waiting for the release window or a clean audit.")
-        if gate and gate["state"] == "SUCCESS":
-            retry(hub, gate, sha, invalidate=True)
-        return False
-    if waiting:
-        retry(hub, waiting, sha)
+        print(f"PR #{number} cannot merge automatically. Audit: {decision}.")
+        if decision in ("inherited", "blocked"):
+            # A previously clean PR needs a new review or a fix. Never rerun failed tests.
+            refresh_authorization(hub, next(c for c in checks if c["name"] == "Merge authorization"), sha)
         return False
     # Refresh the PR after network calls. GitHub enforces strict branch protection atomically.
     current = hub.api(path)
     if (current["head"]["sha"] != sha or current["base"]["sha"] != base
             or current["mergeable_state"] != "clean" or not eligible(current, hub)
-            or not successful(current_checks(hub, number))):
+            or not successful(current_checks(hub, number, REPO))):
         return False
     result = hub.api(path + "/merge", {"sha": sha, "merge_method": "squash"}, "PUT")
     if not result.get("merged"):
@@ -125,17 +93,19 @@ def delivered(hub, base):
     path = f"{API}/actions/workflows/deploy.yml"
     runs = hub.api(f"{path}/runs?head_sha={base}&branch=main&per_page=100")["workflow_runs"]
     deliveries = [r for r in runs if r["event"] in ("push", "workflow_dispatch")]
-    if not deliveries:
-        hub.api(path + "/dispatches", {"ref": "main"}, "POST")
+    for run in deliveries:
+        if run["status"] != "completed":
+            return False
+        jobs = hub.pages(f"{API}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100")
+        if run["event"] == "workflow_dispatch" and any(j["name"] == "Candidate baseline capture" for j in jobs):
+            continue
+        passed = {j["name"] for j in jobs if j["conclusion"] == "success"}
+        if run["conclusion"] == "success" and {"Quality gate", "Publish documentation"} <= passed:
+            return True
+        print(f"::warning::Automatic integration paused. Inspect main CI and Pages in run {run['id']}.")
         return False
-    latest = deliveries[0]
-    if latest["status"] != "completed":
-        return False
-    jobs = hub.pages(f"{API}/actions/runs/{latest['id']}/jobs?filter=latest&per_page=100")
-    passed = {j["name"] for j in jobs if j["conclusion"] == "success"}
-    if latest["conclusion"] != "success" or not {"Quality gate", "Publish documentation"} <= passed:
-        raise WorkflowError("Previous Dependabot delivery needs attention. Inspect main CI and Pages.")
-    return True
+    hub.api(path + "/dispatches", {"ref": "main"}, "POST")
+    return False
 
 
 def main():
@@ -151,6 +121,8 @@ def main():
         try:
             if process(hub, pr["number"], os.environ["GITHUB_SHA"]):
                 break  # Other PRs need fresh validation against the new main.
+        except WorkflowError as error:
+            print(f"::warning::PR #{pr['number']} cannot be processed. {error}")
         except (URLError, TimeoutError, subprocess.TimeoutExpired):
             print(f"::warning::Registry unavailable for #{pr['number']}. Will retry.")
 

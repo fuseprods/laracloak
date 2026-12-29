@@ -58,7 +58,7 @@ Checks cover role-specific screens, published responses, bilingual empty states,
 
 Ubuntu 24.04 with the pinned Playwright Chromium version owns `tests/Browser/snapshots/chromium/`. Windows captures must not replace Linux baselines.
 
-1. Run the existing verification workflow manually on the working branch with `update_visual_baselines=true`.
+1. Run the existing verification workflow manually on the working branch with `update_visual_baselines=true`. A manual run outside `main` checks release dates against the common ancestor with `main` and cannot provide either PR quality or merge authorization.
 2. Download `candidate-visual-baselines` and compare every image with the approved `mockups/interfaz/` composition and current intended changes.
 3. Commit reviewed PNGs in the snapshot directory. Regenerate on browser/runner/font changes only after review.
 4. Require the normal PR run to pass without `--update-snapshots`.
@@ -67,7 +67,11 @@ The capture run never commits screenshots or deploys documentation. Its summary 
 
 ## Continuous verification and delivery
 
-CI reads the JSON reports from Composer and npm before installing any packages for PHP, builds or browser tests. It compares PR findings with the base commit. Human and Dependabot PRs use the same comparison.
+Dependabot groups security updates separately for Composer and npm. On bot PRs, **Check release dates** looks up changed packages on Packagist and npm, including development and transitive dependencies. For new Action pins, include the upstream release tag in a comment beside the full commit SHA. CI checks the tag and its publication date against the stable GitHub release.
+
+The deadline is seven days after the latest publication. If time remains, **Wait for the seven-day release window** selects a GitHub environment from `laracloak-wait-1d` through `laracloak-wait-7d`. Configure each timer for its indicated number of days. Rounding up to whole days adds less than 24 hours. The job resumes automatically and checks the deadline again before installation. An early wake-up fails the check. Inspect the timer settings before retrying.
+
+**Audit locked dependencies** reads Composer and npm JSON reports before installation and compares PR findings with the base commit. Human and Dependabot PRs use the same comparison.
 
 | Audit result | Effect on the PR |
 | --- | --- |
@@ -76,15 +80,13 @@ CI reads the JSON reports from Composer and npm before installing any packages f
 | Either report is incomplete | Installation and merge stay blocked until both audits complete successfully. |
 | Both reports are clean | Installation can proceed once release age requirements are met. |
 
-The daily audit on `main` maintains one tracking issue owned by the automation bot. If an audit remains incomplete after retries, the workflow reports the problem separately in that issue and keeps existing findings open. Pushes compare against the previous tip and dispatched deliveries against the parent commit. New findings, changed affected packages and incomplete audits block deployment. The daily scan reports outstanding advisories while continuing the test matrix when both scans complete.
+If the audit service remains unavailable after retries, the check fails and installation stays blocked. Retry after service recovery. Investigate test failures in their job logs before rerunning CI.
 
-Dependabot groups security updates separately for Composer and npm. A fix can ship independently of another package’s cooldown. The seven-day wait applies to changed releases. Passing CI with inherited advisories never authorizes automatic merging.
+After a successful comparison, **Quality gate** requires configuration and translation checks, four PHP/database combinations, application and documentation builds, and Chromium browser and visual checks. Dependabot PRs, the daily schedule and `full_browsers=true` add Firefox, WebKit and touch. A failed, cancelled or skipped required job prevents success.
 
-Look for `Dependency audit pending` when the scheduled audit is incomplete. Bot PRs show `Dependabot waiting`. Neither status satisfies `Quality gate`. Follow the [retry instructions](./contributing.md#ci-review-and-approval) before merging.
+Protect `main` with [all three checks](./contributing.md#ci-review-and-approval). **Work traceability** runs independently. **Merge authorization** follows Quality gate. Configure `laracloak-dependency-review` with `fuseprods` as required reviewer for bot PRs needing manual review, including those with inherited advisories. Leave `laracloak-verification` without protection rules for the other PRs. Keep all timer and review environments free of secrets and use `deployment: false`.
 
-After the comparison passes, PRs run four PHP/database combinations, application and documentation builds, and Chromium browser and visual checks. CI also checks configuration and translations. Dependabot PRs, the daily schedule and `full_browsers=true` add Firefox, WebKit and touch.
-
-Protect `main` with `Quality gate` and `Work traceability`. A failed, cancelled or skipped prerequisite cannot satisfy the gate. Only [eligible Dependabot updates](./contributing.md#automatic-review) can merge automatically. On bot PRs, `Awaiting coordinator review` leaves traceability outstanding until a coordinator supplies evidence.
+The daily audit on `main` maintains one bot-owned tracking issue. It reports service failures separately in that issue and keeps existing findings open while reports are incomplete. Complete reports allow the daily test matrix to run with outstanding advisories. Pushes compare against the previous tip and dispatched deliveries against the parent commit. New findings, changed affected packages and incomplete audits block deployment.
 
 Only a successful push or `workflow_dispatch` run on trusted `main` can publish `docs/.vitepress/dist` to Pages after the gate. PRs and scheduled runs cannot deploy directly. Laravel remains local. Build jobs have read-only repository access. Only the Pages deployment receives `pages:write` and `id-token:write`.
 

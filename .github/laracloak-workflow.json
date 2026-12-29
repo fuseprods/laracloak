@@ -7,6 +7,6 @@
   "default_priority": "P2",
   "areas": ["UI", "Testing", "Database", "Localization", "Dependencies", "CI/CD", "Accessibility", "Documentation"],
   "branch_types": ["feat", "fix", "docs", "refactor", "test", "ci", "deps", "chore"],
-  "required_checks": ["Quality gate", "Work traceability"],
+  "required_checks": ["Quality gate", "Work traceability", "Merge authorization"],
   "delivery_workflow": "deploy.yml"
 }
