@@ -256,12 +256,21 @@ class RemoteLifecycleTests(unittest.TestCase):
             self.assertIn("--match-head-commit", arguments)
             self.assertNotIn("--admin", arguments)
 
-    def test_pending_or_failed_gates_block_review(self):
+    @patch.object(wf, "current_checks")
+    def test_pending_or_failed_gates_block_review(self, checks):
         self.hub.api.return_value = self.pr
         self.hub.pages.return_value = []
-        for bucket in ("pending", "fail", "cancel", "skipping"):
-            self.hub.gh.return_value = [{"name": "Quality gate", "bucket": "pass"}, {"name": "Work traceability", "bucket": bucket}]
-            with self.subTest(bucket=bucket), self.assertRaises(wf.WorkflowError):
+        checks.return_value = [{"name": name, "state": "SUCCESS"} for name in CONFIG["required_checks"]]
+        for check in checks.return_value:
+            for state in ("PENDING", "FAILURE", "CANCELLED", "SKIPPED", "NEUTRAL"):
+                with patch.dict(check, state=state), self.assertRaises(wf.WorkflowError):
+                    wf.checked_pr(16, self.hub, CONFIG, reviewing=True)
+        self.pr["head"]["ref"] = "dependabot/npm_and_yarn/tool-1.0.0"
+        self.pr["user"]["login"] = "dependabot[bot]"
+        next(c for c in checks.return_value if c["name"] == "Merge authorization")["state"] = "WAITING"
+        with patch.object(wf, "validate_evidence", return_value=self.issue):
+            wf.checked_pr(16, self.hub, CONFIG, reviewing=True)
+            with self.assertRaises(wf.WorkflowError):
                 wf.checked_pr(16, self.hub, CONFIG)
 
     def test_failed_main_delivery_reopens_once_and_keeps_branches(self):

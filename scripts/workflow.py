@@ -389,7 +389,7 @@ def dependabot(args, hub, config):
         f"Review #{args.pr} on its original branch. Check all release dates, including transitive dependencies. "
         "Wait seven days unless the user explicitly confirms an urgent advisory exception. "
         "Verify compatibility, locked installs, audits, tests, builds and documentation impact. "
-        "Record local evidence for the current SHA and require both GitHub checks."))
+        "Record local evidence for the current SHA and require all three GitHub checks."))
 
 
 def start(args, hub, config):
@@ -514,26 +514,44 @@ def prepare_pr(args, hub, config):
         print(result["html_url"])
 
 
-def checked_pr(number, hub, config):
-    pr = hub.api(f"repos/{config['repository']}/pulls/{number}")
+def validate_evidence(pr, hub, config):
     issue_number = primary_issue(pr.get("body"))
     issue = hub.issue(issue_number)
-    item = hub.require_item(issue)
-    files = hub.pages(f"repos/{config['repository']}/pulls/{number}/files?per_page=100")
+    files = hub.pages(f"repos/{config['repository']}/pulls/{pr['number']}/files?per_page=100")
     check_traceability(config, pr, issue, [f["filename"] for f in files])
-    checks = hub.gh("pr", "checks", str(number), "--repo", config["repository"],
-                    "--json", "name,bucket")
+    return issue
+
+
+def current_checks(hub, number, repo):
+    # gh uses nonzero exit codes for failed and pending PRs too.
+    result = subprocess.run([hub.cli, "pr", "checks", str(number), "--repo", repo,
+                             "--json", "name,state,workflow,link"], capture_output=True, text=True)
+    if result.returncode not in (0, 1, 8) or not result.stdout.strip():
+        raise WorkflowError("Could not read the PR checks.")
+    return json.loads(result.stdout)
+
+
+def checked_pr(number, hub, config, *, reviewing=False):
+    pr = hub.api(f"repos/{config['repository']}/pulls/{number}")
+    issue = validate_evidence(pr, hub, config)
+    item = hub.require_item(issue)
+    checks = current_checks(hub, number, config["repository"])
+    pending = {"PENDING", "WAITING", "QUEUED", "IN_PROGRESS"}
+    def awaiting_review(check):
+        return (reviewing and is_dependabot(pr, config) and check["name"] == "Merge authorization"
+                and check["state"] in pending)
+
     for name in config["required_checks"]:
         matches = [c for c in checks if c["name"] == name]
-        if not matches or any(c["bucket"] != "pass" for c in matches):
+        if len(matches) != 1 or (matches[0]["state"] != "SUCCESS" and not awaiting_review(matches[0])):
             raise WorkflowError(f"Mandatory check is not successful: {name}.")
-    if any(c["bucket"] in ("fail", "pending", "cancel") for c in checks):
+    if any(c["state"] not in ("SUCCESS", "SKIPPED", "NEUTRAL") and not awaiting_review(c) for c in checks):
         raise WorkflowError("Resolve failing or pending GitHub checks before review.")
     return pr, issue, item
 
 
 def review(args, hub, config):
-    pr, _, item = checked_pr(args.pr, hub, config)
+    pr, _, item = checked_pr(args.pr, hub, config, reviewing=True)
     if pr["draft"]:
         hub.write("Mark PR ready for review", lambda: hub.gh(
             "pr", "ready", str(args.pr), "--repo", config["repository"], raw=True))
@@ -661,8 +679,6 @@ def main(argv=None):
         command.add_argument("--pr", type=int, required=True)
     for command in (bot, reg, st, pr, rev, mg, fin):
         command.add_argument("--apply", action="store_true", help="Execute the previewed mutations")
-    ci = sub.add_parser("check-ci", help="Validate current PR metadata using repository read permission only")
-    ci.add_argument("--event", required=True)
     args = parser.parse_args(argv)
     hub = GitHub(config, getattr(args, "apply", False))
     if args.action == "inspect":
@@ -677,22 +693,6 @@ def main(argv=None):
         ensure_remote(config)
         review_releases(config, git("rev-parse", "HEAD"), args.releases_file)
         print("Release check passed. Verify sources and any explicit approval before installation.")
-    elif args.action == "check-ci":
-        event = json.loads(Path(args.event).read_text(encoding="utf-8"))
-        # Always fetch current metadata, so reruns cannot validate an outdated PR body.
-        number = event["pull_request"]["number"]
-        current = hub.api(f"repos/{config['repository']}/pulls/{number}")
-        if current["head"]["sha"] != event["pull_request"]["head"]["sha"]:
-            raise WorkflowError("PR head changed since this run was scheduled; use the new run.")
-        if is_dependabot(current, config) and not MARKER.search(current.get("body") or ""):
-            raise WorkflowError(f"Dependabot PR #{number} awaits coordinator review. Fetch origin, run "
-                                f"'python scripts/workflow.py dependabot --pr {number}', check release dates "
-                                "and attach local evidence for this SHA. See docs/contributing.md.")
-        primary = primary_issue(current.get("body"))
-        issue = hub.issue(primary)
-        files = hub.pages(f"repos/{config['repository']}/pulls/{number}/files?per_page=100")
-        check_traceability(config, current, issue, [f["filename"] for f in files])
-        print("Work traceability passed. Project membership and semantic accuracy require coordinator review.")
     else:
         {"register": register, "dependabot": dependabot, "start": start, "validate": validate, "pr": prepare_pr,
          "review": review, "merge": merge, "finish": finish}[args.action](args, hub, config)

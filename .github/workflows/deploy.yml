@@ -55,17 +55,60 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  releases:
+    name: Check release dates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      days: ${{ steps.plan.outputs.days }}
+      deadline: ${{ steps.plan.outputs.deadline }}
+    steps:
+      # Inspect the public Git objects before any proposed Action can run.
+      - name: Fetch PR history without credentials
+        run: |
+          git init -q
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --quiet origin "+refs/heads/main:refs/remotes/origin/main" "$GITHUB_SHA"
+          git checkout --quiet --detach "$GITHUB_SHA"
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/dependabot_policy.py plan
+
+  cooldown:
+    name: Wait for the seven-day release window
+    needs: releases
+    if: needs.releases.outputs.days != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    environment:
+      name: laracloak-wait-${{ needs.releases.outputs.days }}d
+      deployment: false
+    steps:
+      - name: Check the deadline again after the timer
+        env:
+          DEADLINE: ${{ needs.releases.outputs.deadline }}
+        run: |
+          test "$(date +%s)" -ge "$DEADLINE" || {
+            echo "::error::Release window still closed. Check the environment timer."
+            exit 1
+          }
+
   preflight:
-    name: Check release age and audit lockfiles
+    name: Audit locked dependencies
+    needs: [releases, cooldown]
+    if: >-
+      !cancelled() && needs.releases.result == 'success' &&
+      ((needs.releases.outputs.days == '0' && needs.cooldown.result == 'skipped') ||
+       (needs.releases.outputs.days != '0' && needs.cooldown.result == 'success'))
     permissions:
       contents: read
-      checks: read
       pull-requests: read
-      statuses: read
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
-      decision: ${{ steps.policy.outputs.decision }}
+      authorization: ${{ steps.policy.outputs.authorization }}
       report: ${{ steps.policy.outputs.report }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,7 +132,9 @@ jobs:
   audit-incident:
     name: Track outstanding main audit
     needs: preflight
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.repository == 'fuseprods/laracloak'
+    if: >-
+      !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' &&
+      github.repository == 'fuseprods/laracloak' && needs.preflight.outputs.report != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -105,6 +150,8 @@ jobs:
           AUDIT_REPORT: ${{ needs.preflight.outputs.report }}
 
   configuration:
+    needs: preflight
+    if: "!cancelled() && needs.preflight.result == 'success'"
     name: Configuration and translations
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -119,7 +166,7 @@ jobs:
 
   php:
     needs: preflight
-    if: contains(fromJSON('["ready","review","revalidate"]'), needs.preflight.outputs.decision)
+    if: "!cancelled() && needs.preflight.result == 'success'"
     name: PHP ${{ matrix.php }} / ${{ matrix.database.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -175,7 +222,7 @@ jobs:
 
   frontend:
     needs: preflight
-    if: contains(fromJSON('["ready","review","revalidate"]'), needs.preflight.outputs.decision)
+    if: "!cancelled() && needs.preflight.result == 'success'"
     name: Application and documentation builds
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -196,14 +243,14 @@ jobs:
           test -f docs/.vitepress/dist/es/index.html
           test -f docs/.vitepress/dist/logo.png
           grep -q '/laracloak/' docs/.vitepress/dist/index.html
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.update_visual_baselines
         with:
           path: docs/.vitepress/dist
 
   browser:
     needs: preflight
-    if: contains(fromJSON('["ready","review","revalidate"]'), needs.preflight.outputs.decision)
+    if: "!cancelled() && needs.preflight.result == 'success'"
     name: Browser / ${{ matrix.project }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -284,45 +331,66 @@ jobs:
           retention-days: 7
 
   quality:
-    name: >-
-      ${{ inputs.update_visual_baselines && 'Candidate baseline capture' ||
-          needs.preflight.outputs.decision == 'review' && 'Manual review required for inherited advisories' ||
-          needs.preflight.outputs.decision == 'waiting' &&
-          (github.event.pull_request.user.login == 'dependabot[bot]' && 'Dependabot waiting' || 'Dependency audit pending') ||
-          'Quality gate' }}
+    name: ${{ inputs.update_visual_baselines && 'Candidate baseline capture' || (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && 'Quality gate' || 'Branch verification' }}
     if: always()
     needs: [configuration, preflight, php, frontend, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
+    permissions: {}
     steps:
-      - name: Invalidate previous dependency approval
-        if: needs.preflight.outputs.decision == 'invalidate' || needs.preflight.outputs.decision == 'revalidate'
-        run: |
-          echo "::error::An earlier approval is stale. Review the dependency findings and supply current evidence before retrying."
-          exit 1
       - name: Require every verification job
         env:
           RESULTS: ${{ toJSON(needs) }}
-          DECISION: ${{ needs.preflight.outputs.decision }}
         run: |
           python3 - <<'PY'
           import json, os
-          results = json.loads(os.environ['RESULTS'])
-          if os.environ['DECISION'] == 'waiting':
-              # Only the informational check can complete here. The required gate stays pending.
-              if any(results[k]['result'] != 'skipped' for k in ('php', 'frontend', 'browser')):
-                  raise SystemExit('Installation jobs must be skipped while blocked')
-              results = {k: results[k] for k in ('configuration', 'preflight')}
-          elif os.environ['DECISION'] not in ('ready', 'review'):
-              raise SystemExit('Missing dependency decision')
-          failed = [name for name, result in results.items() if result['result'] != 'success']
+          results = json.loads(os.environ["RESULTS"])
+          required = {"configuration", "preflight", "php", "frontend", "browser"}
+          failed = required - {k for k, v in results.items() if v["result"] == "success"}
           if failed:
-              raise SystemExit('Required jobs failed, were cancelled or skipped: ' + ', '.join(failed))
+              raise SystemExit("Missing or unsuccessful checks: " + ", ".join(sorted(failed)))
           PY
+
+  authorize:
+    name: ${{ github.event_name == 'pull_request' && 'Merge authorization' || 'Authorization not applicable' }}
+    if: always() && github.event_name == 'pull_request'
+    needs: [quality, preflight]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    environment:
+      name: ${{ needs.quality.result == 'success' && needs.preflight.outputs.authorization == 'manual' && 'laracloak-dependency-review' || 'laracloak-verification' }}
+      deployment: false
+    steps:
+      - name: Require a complete verification and known authorization route
+        env:
+          QUALITY: ${{ needs.quality.result }}
+          MODE: ${{ needs.preflight.outputs.authorization }}
+        run: |
+          test "$QUALITY" = success
+          case "$MODE" in
+            manual|automatic|coordinator) echo "Authorization route: $MODE" ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify current head and authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ needs.preflight.outputs.authorization }}
+        run: python3 scripts/dependabot_policy.py authorize
 
   deploy:
     name: Publish documentation
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.update_visual_baselines
+    if: >-
+      !cancelled() && needs.quality.result == 'success' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.update_visual_baselines
     needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -4,13 +4,14 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
+import math
+import time
 import sys
 from urllib.parse import quote
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from workflow import CONFIG, COOLDOWN, GitHub, WorkflowError, git, is_dependabot, metadata
+from workflow import CONFIG, COOLDOWN, GitHub, WorkflowError, git, is_dependabot, release_set, validate_evidence
 from dependency_audit import audit, classify
 
 RULES = json.loads(CONFIG.read_text(encoding="utf-8"))
@@ -53,11 +54,8 @@ def npm_manifest_ok(old, new):
     return old == new
 
 
-def eligible(pr, hub):
-    """Use the actual PR and its Git tree. Never interpret titles or labels as approval."""
-    if (not is_dependabot(pr, RULES) or pr["state"] != "open" or pr["draft"]
-            or any(label["name"] == "blocked" for label in pr.get("labels", []))
-            or "laracloak-workflow" in (pr.get("body") or "") or pr["commits"] != 1):
+def signed_update(pr, hub):
+    if pr["commits"] != 1:
         return False
     head = pr["head"]["sha"]
     commit = hub.api(f"repos/{REPO}/commits/{head}")
@@ -68,6 +66,19 @@ def eligible(pr, hub):
     base = git("merge-base", pr["base"]["sha"], head)
     if base != commit["parents"][0]["sha"]:
         return False
+    return True
+
+
+def eligible(pr, hub):
+    """Use the actual PR and its Git tree. Never interpret titles or labels as approval."""
+    if (not is_dependabot(pr, RULES) or pr["state"] != "open" or pr["draft"]
+            or any(label["name"] == "blocked" for label in pr.get("labels", []))
+            or "laracloak-workflow" in (pr.get("body") or "")):
+        return False
+    if not signed_update(pr, hub) or git("merge-base", pr["base"]["sha"], pr["head"]["sha"]) != pr["base"]["sha"]:
+        return False
+    head = pr["head"]["sha"]
+    base = pr["base"]["sha"]
     files = set(git("diff", "--no-renames", "--name-only", base, head).splitlines())
     if files not in ({"composer.lock"}, {"package-lock.json"}, {"package-lock.json", "package.json"}):
         return False
@@ -89,10 +100,16 @@ def eligible(pr, hub):
 
 
 def registry(url):
-    with urlopen(url, timeout=20) as response:
-        if response.geturl() != url:
-            raise WorkflowError("Unexpected registry redirect.")
-        return json.load(response)
+    for attempt in range(2):
+        try:
+            with urlopen(url, timeout=20) as response:
+                if response.geturl() != url:
+                    raise WorkflowError("Unexpected registry redirect.")
+                return json.load(response)
+        except (URLError, TimeoutError):
+            if attempt:
+                raise
+            time.sleep(2)
 
 
 def publication(lock, key, package):
@@ -117,109 +134,164 @@ def publication(lock, key, package):
     return datetime.fromisoformat(stamp)
 
 
-def ready(base, head, now):
+def action_publications(base, head, hub):
+    """Match new workflow pins to published releases, including annotated tags."""
+    for path in git("diff", "--diff-filter=AM", "--no-renames", "--name-only",
+                    base, head, "--", ".github/workflows").splitlines():
+        content = git("show", head + ":" + path)
+        old = git("show", base + ":" + path) if git("ls-tree", "--name-only", base, "--", path) else ""
+        for pin in sorted(release_set(path, content) - release_set(path, old)):
+            repo, sha = pin.split("@")
+            match = re.search(re.escape(pin) + r"[ \t]*['\"]?[ \t]*#[ \t]*(v?\d+\.\d+\.\d+)\b", content)
+            if not match or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+                raise WorkflowError("New Actions pins need an upstream release tag in a comment.")
+            tag = match[1]
+            api = f"repos/{repo}"
+            release = hub.api(f"{api}/releases/tags/{tag}")
+            if (release.get("draft") or release.get("prerelease") or release["tag_name"] != tag
+                    or hub.api(f"{api}/commits/{tag}")["sha"] != sha):
+                raise WorkflowError("Action pin differs from its upstream stable release.")
+            yield pin, datetime.fromisoformat(release["published_at"])
+
+
+def release_deadline(base, head, now, actions=()):
+    """Use the last deadline across all changed packages, including transitive copies."""
+    latest = None
+    for _, stamp in actions:
+        if stamp.tzinfo is None or stamp > now:
+            raise WorkflowError("Invalid Action publication timestamp.")
+        latest = max(latest or stamp, stamp)
     for lock, key, old, new in changes(base, head):
         if not new or (old and old["version"] == new["version"]):
             continue
-        deadline = publication(lock, key, new) + COOLDOWN
-        if now < deadline:
-            print(f"Waiting for seven full days, at least until {deadline.isoformat()}.")
-            return False
-    return True
+        stamp = publication(lock, key, new)
+        if stamp.tzinfo is None or stamp > now:
+            raise WorkflowError("Invalid package publication timestamp.")
+        latest = max(latest or stamp, stamp)
+    return latest + COOLDOWN if latest else None
 
 
-def route(event, hub):
-    original = event["pull_request"]
-    if original["user"]["login"] != BOT:
-        return "manual"
+def current_pr(original, hub):
     pr = hub.api(f"repos/{REPO}/pulls/{original['number']}")
-    if pr["head"]["sha"] != original["head"]["sha"]:
-        raise WorkflowError("Stale Dependabot event.")
+    if pr["state"] != "open" or pr["head"]["sha"] != original["head"]["sha"]:
+        raise WorkflowError("This run no longer represents the open PR head.")
+    return pr
+
+
+def trace(pr, hub):
+    """Provenance is independent of permission to integrate."""
     if not is_dependabot(pr, RULES) or "laracloak-workflow" in (pr.get("body") or ""):
-        return "manual"
-    # Never leave previous evidence valid if a reviewer removes it on this SHA.
-    if event["action"] == "edited" and "laracloak-workflow" in (
-            event.get("changes", {}).get("body", {}).get("from") or ""):
-        return "manual"
-    return "automatic" if eligible(pr, hub) else "review"
-
-
-def current_checks(hub, number):
-    # gh also uses nonzero exit codes for failed and pending PRs.
-    result = subprocess.run([hub.cli, "pr", "checks", str(number), "--repo", REPO,
-                             "--json", "name,state,workflow,link"], capture_output=True, text=True)
-    if result.returncode not in (0, 1, 8) or not result.stdout.strip():
-        raise WorkflowError("Could not read the PR checks.")
-    return json.loads(result.stdout)
+        validate_evidence(pr, hub, RULES)
+        return "Coordinator evidence verified for this SHA."
+    if not signed_update(pr, hub):
+        raise WorkflowError("Unverified or multi-commit update. Attach coordinator evidence for this SHA.")
+    return "Verified the signed Dependabot commit, repository, branch and base."
 
 
 def preflight(pr, scheduled=False, previous=None):
-    bot = pr and is_dependabot(pr, RULES)
-    try:
-        if bot and not ready(pr["base"]["sha"], "HEAD", datetime.now(timezone.utc)):
-            return "waiting"
-    except (URLError, TimeoutError):
-        print("::warning::Release registry unavailable. Installation paused.")
-        return "waiting"
-
     report = audit("HEAD")
     if scheduled:
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-            data = {"findings": sorted(report.findings), "unavailable": sorted(report.unavailable)}
-            print("report=" + json.dumps(data), file=output)
-    # A scheduled scan inventories main itself. Pushes compare the actual
-    # previous tip, and a dispatched squash delivery compares its parent.
+        output("report", json.dumps({"findings": sorted(report.findings),
+                                     "unavailable": sorted(report.unavailable)}))
     base = pr["base"]["sha"] if pr else ("HEAD" if scheduled else previous or "HEAD^")
     decision = classify(report, base, "HEAD", scan=audit)
     if decision == "incomplete":
-        print("::warning::Incomplete audit. Installation paused until both trees can be verified.")
-        if scheduled or bot:
-            return "waiting"
-        raise WorkflowError("Retry after audit service recovery.")
+        raise WorkflowError("Audit incomplete after retries. No installation. Retry after service recovery.")
     if decision == "blocked":
         raise WorkflowError("New or changed dependency finding. Review the affected packages.")
     if decision == "inherited":
         print("::warning::Outstanding advisories on unchanged packages. Automatic merge is disabled.")
-        if bot:
-            # Reruns keep the original event body. Read the current coordinator
-            # evidence instead. Work traceability validates it independently.
-            current = GitHub(RULES).api(f"repos/{REPO}/pulls/{pr['number']}")
-            if current["head"]["sha"] != pr["head"]["sha"]:
-                raise WorkflowError("Stale Dependabot event.")
-            try:
-                validation = metadata(current.get("body")).get("validation")
-            except WorkflowError:
-                return "review"
-            if not isinstance(validation, dict) or validation.get("sha") != pr["head"]["sha"]:
-                return "review"
-    return "ready"
-
-
-def protect_previous_gate(decision, pr):
-    if pr and decision in ("waiting", "review"):
-        checks = current_checks(GitHub(RULES), pr["number"])
-        if any(c["name"] == "Quality gate" and c["state"] == "SUCCESS" for c in checks):
-            return "invalidate" if decision == "waiting" else "revalidate"
     return decision
+
+
+def authorization(pr, decision, hub):
+    if decision not in ("clean", "inherited"):
+        raise WorkflowError("Missing complete audit decision.")
+    if not is_dependabot(pr, RULES):
+        return "coordinator"
+    if decision == "clean" and eligible(pr, hub):
+        return "automatic"
+    return "manual"
+
+
+def authorize(pr, mode, hub):
+    if mode == "coordinator" and not is_dependabot(pr, RULES):
+        # Work traceability owns mutable contributor metadata.
+        return "Coordinator merge only. Current evidence is checked by Work traceability."
+    if mode == "automatic" and eligible(pr, hub):
+        return "Eligible for a fresh scheduled audit before automatic integration."
+    if mode != "manual" or not is_dependabot(pr, RULES):
+        raise WorkflowError("PR classification changed. Re-run verification for the current PR.")
+    # Missing environments can be auto-created unprotected. Require an actual
+    # approval for this run as well as validated coordinator evidence.
+    reviews = hub.api(f"repos/{REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']}/approvals")
+    if not any(review["state"] == "approved" and review["user"]["login"] == REPO.split("/")[0]
+               and any(env["name"] == "laracloak-dependency-review" for env in review["environments"])
+               for review in reviews):
+        raise WorkflowError("No owner approval for this run. Check the dependency review environment.")
+    validate_evidence(pr, hub, RULES)
+    return "Manual approval and coordinator evidence verified for the current SHA."
+
+
+def output(key, value):
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
+        print(f"{key}={value}", file=file)
+
+
+def summary(message):
+    print(message)
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:
+        print(message, file=file)
+
+
+def plan(pr, hub, *, dispatch_ref=None):
+    now = datetime.now(timezone.utc)
+    deadline = base = None
+    if pr and is_dependabot(pr, RULES):
+        base = pr["base"]["sha"]
+    elif dispatch_ref and dispatch_ref != "refs/heads/main":
+        # Branch dispatches (including screenshot capture) have no PR payload.
+        base = git("merge-base", "origin/main", "HEAD")
+    if base:
+        deadline = release_deadline(base, "HEAD", now, action_publications(base, "HEAD", hub))
+    seconds = (deadline - now).total_seconds() if deadline else 0
+    days = max(0, math.ceil(seconds / 86400))
+    output("days", days)
+    output("deadline", math.ceil(deadline.timestamp()) if deadline else 0)
+    if days:
+        summary(f"### Release cooldown\nEarliest install: {deadline.isoformat()}. "
+                f"GitHub will resume after the {days}-day timer. No runner remains occupied.")
+    else:
+        summary("Release age check passed.")
 
 
 def main(action):
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-    if action == "route":
-        decision = route(event, GitHub(RULES))
+    original = event.get("pull_request")
+    hub = GitHub(RULES)
+    if action == "trace":
+        summary(trace(current_pr(original, hub), hub))
+    elif action == "authorize":
+        summary(authorize(current_pr(original, hub), os.environ["MODE"], hub))
+    elif action == "plan":
+        dispatch = os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+        plan(original, hub, dispatch_ref=os.environ["GITHUB_REF"] if dispatch else None)
     elif action == "preflight":
-        decision = preflight(event.get("pull_request"), os.environ["GITHUB_EVENT_NAME"] == "schedule",
-                             event.get("before"))
-        decision = protect_previous_gate(decision, event.get("pull_request"))
+        decision = preflight(original, os.environ["GITHUB_EVENT_NAME"] == "schedule", event.get("before"))
+        if original:
+            pr = current_pr(original, hub)
+            mode = authorization(pr, decision, hub)
+            output("authorization", mode)
+            summary(f"### Audit: {decision}\nMerge authorization: **{mode}**.")
+            if mode == "manual":
+                summary("Attach coordinator evidence for this SHA before approving the dependency review. "
+                        "A new commit requires new checks and approval.")
     else:
         raise WorkflowError("Unknown operation.")
-    print("Dependency decision:", decision)
-    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-        print("decision=" + decision, file=output)
 
 
 if __name__ == "__main__":
     try:
         main(sys.argv[1])
-    except WorkflowError as error:
-        raise SystemExit(str(error)) from None
+    except (WorkflowError, URLError, TimeoutError) as error:
+        raise SystemExit(str(error) if isinstance(error, WorkflowError) else "Release registry unavailable. Retry the run.") from None

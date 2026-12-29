@@ -85,10 +85,10 @@ class AuditTests(unittest.TestCase):
         before = audit.Report({"old", "fixed"}, evidence={"old": {"unchanged"}, "fixed": {"other"}})
         scan.side_effect = [existing, before, audit.Report({"new"}, evidence={"new": {"other"}}), before,
                             audit.Report(), existing, audit.Report(unavailable={"composer"})]
-        self.assertEqual(policy.preflight(PR), "ready")
+        self.assertEqual(policy.preflight(PR), "inherited")
         with self.assertRaises(policy.WorkflowError):
             policy.preflight(PR)
-        self.assertEqual(policy.preflight(PR), "ready")
+        self.assertEqual(policy.preflight(PR), "clean")
         with self.assertRaises(policy.WorkflowError):
             policy.preflight(PR)
 
@@ -133,15 +133,15 @@ class AuditTests(unittest.TestCase):
     @patch.object(audit, "git", return_value="")
     @patch.object(policy, "audit", return_value=audit.Report({"old"}, evidence={"old": {"same"}}))
     def test_unrelated_changes_daily_tracking_and_delivery(self, scan, git):
-        self.assertEqual(policy.preflight(PR), "ready")
-        self.assertEqual(policy.preflight(None, previous="previous"), "ready")
+        self.assertEqual(policy.preflight(PR), "inherited")
+        self.assertEqual(policy.preflight(None, previous="previous"), "inherited")
         git.assert_called_with("diff", "--name-only", "previous", "HEAD", "--", *audit.FILES)
-        self.assertEqual(policy.preflight(None), "ready")
+        self.assertEqual(policy.preflight(None), "inherited")
         git.assert_called_with("diff", "--name-only", "HEAD^", "HEAD", "--", *audit.FILES)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "report")
             with patch.dict(os.environ, GITHUB_OUTPUT=str(path)):
-                self.assertEqual(policy.preflight(None, scheduled=True), "ready")
+                self.assertEqual(policy.preflight(None, scheduled=True), "inherited")
             self.assertEqual(json.loads(path.read_text().removeprefix("report="))["findings"], ["old"])
         self.assertEqual(scan.call_count, 4)
 
@@ -150,7 +150,8 @@ class AuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "report")
             with patch.dict(os.environ, GITHUB_OUTPUT=str(path)):
-                self.assertEqual(policy.preflight(None, scheduled=True), "waiting")
+                with self.assertRaises(policy.WorkflowError):
+                    policy.preflight(None, scheduled=True)
             self.assertEqual(json.loads(path.read_text().removeprefix("report=")),
                              {"findings": ["finding"], "unavailable": ["npm"]})
         with self.assertRaises(policy.WorkflowError):
