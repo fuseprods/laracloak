@@ -46,6 +46,9 @@ auth.json
 /docs/.vitepress/.vitepress/dist/
 /public/storage
 /storage/pail
+/storage/installed.lock
+/storage/app/private/install.lock
+/dist/
 /vendor
 Homestead.json
 Homestead.yaml
