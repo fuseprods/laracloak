@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\WebInstaller;
+use App\Support\FreshInstallation;
 
 ini_set('display_errors', '0');
 header('Cache-Control: no-store');
@@ -10,9 +11,11 @@ header('Referrer-Policy: no-referrer');
 header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 
 $root = dirname(__DIR__);
+require_once $root.'/app/Support/FreshInstallation.php';
 $keyFile = $root.'/storage/app/private/install.key';
 $https = strtolower((string) ($_SERVER['HTTPS'] ?? ''));
-$installed = file_exists($root.'/.env') || file_exists($root.'/storage/installed.lock');
+$installed = ! FreshInstallation::available($root) || FreshInstallation::externalConfiguration()
+    || file_exists(__DIR__.'/lc-site.php') || is_link(__DIR__.'/lc-site.php');
 $age = is_file($keyFile) ? time() - filemtime($keyFile) : null;
 $token = $age !== null && $age >= 0 && $age < 1800 ? trim((string) @file_get_contents($keyFile, false, null, 0, 128)) : '';
 
