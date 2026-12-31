@@ -4,7 +4,7 @@ Laracloak provides authenticated forms and dashboards connected to external auto
 
 ## Prerequisites
 
-- PHP 8.4 or 8.5 with the extensions required by the locked Composer dependencies, including `curl` and `pdo_mysql`.
+- PHP 8.4 (at least 8.4.1) or 8.5 with the extensions required by the locked Composer dependencies, including `curl` and `pdo_mysql`.
 - An empty MySQL or MariaDB database and a database user with permissions on that database.
 
 ## Shared hosting
@@ -20,6 +20,8 @@ The file manager can overwrite existing files before the wizard can check anythi
 3. Check the diagnostics and confirm the private location. The wizard moves `installation/` outside the domain's document root and renames it to `laracloak-` followed by 32 random hexadecimal characters. Public files stay in place. If needed, create a private container alongside the document root in the file manager and enter its folder name. Check that no other domain serves that location.
 4. Test the connection to the dedicated empty database. Confirm the full HTTPS URL, including any subfolder, and supply the first administrator's email and a unique password of 16–72 bytes.
 5. After setup, sign in and check that the panel loads with its styles and scripts. Check that the installer is closed and remove any remaining `lc-install.php` and ZIP. Keep a restricted backup of the private directory, including `.env`, its `APP_KEY` and the installation record with the version, mode and paths.
+
+Keep both `lc-site.php` and `.lc-installed` in the public directory and back them up with the private folder. The first file locates the application. The second keeps setup closed if the first goes missing. Restore missing files from the same backup. The wizard cannot detect a previous installation if all its local records are lost and you supply a different empty database.
 
 ### If the host restricts access
 

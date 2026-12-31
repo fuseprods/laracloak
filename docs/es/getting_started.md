@@ -4,7 +4,7 @@ Laracloak ofrece formularios y dashboards autenticados conectados a servicios de
 
 ## Requisitos previos
 
-- PHP 8.4 u 8.5 con las extensiones requeridas por las dependencias de Composer bloqueadas, incluidas `curl` y `pdo_mysql`.
+- PHP 8.4 (desde 8.4.1) u 8.5 con las extensiones requeridas por las dependencias de Composer bloqueadas, incluidas `curl` y `pdo_mysql`.
 - Una base de datos MySQL o MariaDB vacía y un usuario con permisos sobre ella.
 
 ## Hosting compartido
@@ -20,6 +20,8 @@ El gestor de archivos puede sobrescribir ficheros antes de que el asistente haga
 3. Revisa el diagnóstico y confirma la ubicación privada. El asistente traslada `installation/` fuera de la raíz pública del dominio y la renombra con el prefijo `laracloak-` seguido de 32 caracteres hexadecimales aleatorios. Los archivos públicos permanecen en su sitio. Si hace falta, crea en el gestor una carpeta privada al mismo nivel que la raíz pública e indica su nombre. Comprueba que ningún otro dominio publique esa ubicación.
 4. Prueba la conexión a la base de datos vacía y exclusiva. Confirma la URL HTTPS completa, incluida la subcarpeta si la hay, e introduce el correo del primer administrador y una contraseña única de 16–72 bytes.
 5. Al terminar, inicia sesión y verifica que el panel carga con sus estilos y scripts. Comprueba que el asistente está cerrado y elimina `lc-install.php` y el ZIP si aún están presentes. Guarda una copia de seguridad de acceso restringido de la carpeta privada, incluidos `.env`, su `APP_KEY` y el registro de instalación con la versión, la modalidad y las rutas.
+
+Conserva `lc-site.php` y `.lc-installed` en la carpeta pública e inclúyelos en la copia de seguridad junto con la carpeta privada. El primero indica dónde está la aplicación. El segundo mantiene cerrado el instalador si falta el primero. Recupera los archivos perdidos desde la misma copia. Si se pierden todos los registros locales y se indica otra base de datos vacía, el asistente no puede detectar la instalación anterior.
 
 ### Si el alojamiento restringe el acceso
 
