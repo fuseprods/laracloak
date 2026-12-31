@@ -20,6 +20,13 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
 
+def write(archive, name, content):
+    entry = zipfile.ZipInfo(name)
+    entry.create_system = 3
+    entry.external_attr = 0o100644 << 16
+    archive.writestr(entry, content, compress_type=zipfile.ZIP_DEFLATED)
+
+
 def build(source, output, revision):
     files = {}
     for folder in (*PRIVATE, "public"):
@@ -55,16 +62,19 @@ def build(source, output, revision):
         for name, path in sorted(files.items()):
             content = path.read_bytes()
             hashes[name] = hashlib.sha256(content).hexdigest()
-            archive.writestr(name, content)
+            write(archive, name, content)
+        for name in ("installation/lc-probe.txt", "installation/storage/logs/lc-probe.log"):
+            write(archive, name, b"Laracloak")
+            hashes[name] = hashlib.sha256(b"Laracloak").hexdigest()
         manifest = json.dumps({"version": revision, "files": hashes}, separators=(",", ":")).encode()
-        archive.writestr("installation/lc-package.json", manifest)
+        write(archive, "installation/lc-package.json", manifest)
         wizard = (source / "installer/setup.php").read_text(encoding="utf-8")
         for marker, path in (("/* transfer */", "installer/Transfer.php"),
                              ("/* guard */", "app/Support/FreshInstallation.php"),
                              ("/* view */", "installer/view.php")):
             snippet = (source / path).read_text(encoding="utf-8").removeprefix("<?php")
             wizard = wizard.replace(marker, snippet.replace("namespace App\\Support;", ""))
-        archive.writestr("lc-install.php", wizard.replace("@MANIFEST@", hashlib.sha256(manifest).hexdigest()))
+        write(archive, "lc-install.php", wizard.replace("@MANIFEST@", hashlib.sha256(manifest).hexdigest()))
 
 
 def main():

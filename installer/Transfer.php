@@ -57,6 +57,17 @@ final class Transfer
         return true;
     }
 
+    public function privateParent(): string
+    {
+        $web = $this->document;
+        for ($path = $web; dirname($path) !== $path; $path = dirname($path)) {
+            if (in_array(strtolower(basename($path)), ['public_html', 'httpdocs', 'htdocs', 'www', 'wwwroot'], true)) {
+                $web = $path;
+            }
+        }
+        return dirname($web);
+    }
+
     private function destination(string $container, bool $protected, string $name): string
     {
         if (!preg_match('/\Alaracloak-[0-9a-f]{32}\z/', $name)
@@ -65,14 +76,15 @@ final class Transfer
         }
         $parent = $this->public;
         if (!$protected) {
-            $parent = dirname($this->document);
+            $parent = $this->privateParent();
             if ($parent === $this->document || $parent === dirname($parent)) {
                 throw new RuntimeException('location');
             }
             if ($container !== '') {
                 $parent .= DIRECTORY_SEPARATOR.$container;
             }
-            if (is_link($parent) || realpath($parent) !== $parent || $parent === $this->document) {
+            if (is_link($parent) || realpath($parent) !== $parent
+                || ($container !== '' && str_starts_with(strtolower($this->document).DIRECTORY_SEPARATOR, strtolower($parent).DIRECTORY_SEPARATOR))) {
                 throw new RuntimeException('location');
             }
         }
@@ -90,12 +102,14 @@ final class Transfer
         if (!str_starts_with($data, self::PREFIX) || $step['package'] !== $this->digest) {
             throw new RuntimeException('package');
         }
-        $step['root'] = $this->destination($step['container'], $step['protected'], $step['name']);
+        if ($step['root'] !== $this->destination($step['container'], $step['protected'], $step['name'])) {
+            throw new RuntimeException('location');
+        }
 
         return $step;
     }
 
-    public function prepare(string $container, bool $protected): void
+    public function prepare(string $container, bool $protected, int &$cursor = 0): bool
     {
         if ($this->plan() || !$this->available()) {
             throw new RuntimeException('closed');
@@ -105,9 +119,12 @@ final class Transfer
         if (!is_writable(dirname($root)) || file_exists($root) || is_link($root)) {
             throw new RuntimeException('location');
         }
-        $this->verify($this->source);
-        $plan = compact('name', 'container', 'protected') + ['package' => $this->digest];
+        if ($this->verify($this->source, $cursor, 4) === null) {
+            return false;
+        }
+        $plan = compact('name', 'container', 'protected', 'root') + ['package' => $this->digest];
         self::create($this->pending, self::PREFIX.json_encode($plan, JSON_THROW_ON_ERROR));
+        return true;
     }
 
     private function inventory(string $base): array
@@ -127,9 +144,9 @@ final class Transfer
         }
     }
 
-    public function verify(string $base): string
+    // Keep an upload with extra PHP files or links out of the application.
+    private function checkTree(string $base, array $inventory): void
     {
-        $inventory = $this->inventory($base);
         foreach ([$base, $this->public] as $dir) {
             $private = $dir === $base;
             $tree = new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS);
@@ -141,7 +158,8 @@ final class Transfer
             });
             foreach (new RecursiveIteratorIterator($filter) as $file) {
                 $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($dir) + 1));
-                if ($private && $relative === 'lc-package.json') {
+                if ($private && ($relative === 'lc-package.json' || ($base !== $this->source && $relative === '.lc-transfer')
+                    || ($base !== $this->source && $relative === 'storage/app/private/install.lock' && $file->getSize() === 0))) {
                     continue;
                 }
                 if (!$private && in_array($relative, ['lc-setup.php', 'lc-install.php'], true)) {
@@ -152,12 +170,45 @@ final class Transfer
                 }
             }
         }
-        foreach ($inventory['files'] as $name => $hash) {
+    }
+
+    public function verify(string $base, int &$cursor = 0, float $seconds = 0): ?string
+    {
+        $inventory = $this->inventory($base);
+        if ($cursor === 0) {
+            $this->checkTree($base, $inventory);
+        }
+        $start = microtime(true);
+        foreach (array_slice($inventory['files'], $cursor, null, true) as $name => $hash) {
             $path = str_starts_with($name, 'installation/') ? $base.'/'.substr($name, 13) : $this->public.'/'.$name;
             $this->check($path, $hash);
+            ++$cursor;
+            if ($seconds && microtime(true) - $start >= $seconds) {
+                return null;
+            }
         }
 
         return $inventory['version'];
+    }
+
+    private function copyEntry(string $from, string $to, string $hash, string $temp): void
+    {
+        if (is_link($to) || is_link($temp)) {
+            throw new RuntimeException('package');
+        }
+        if (file_exists($to)) {
+            $this->check($to, $hash);
+            return;
+        }
+        if (file_exists($temp) && !unlink($temp)) {
+            throw new RuntimeException('write');
+        }
+        $this->check($from, $hash);
+        self::create($temp, file_get_contents($from));
+        $this->check($temp, $hash);
+        if (!rename($temp, $to)) {
+            throw new RuntimeException('write');
+        }
     }
 
     /** If rename crosses devices, continue copying on subsequent authenticated requests. */
@@ -172,13 +223,19 @@ final class Transfer
             $this->verify($target);
             return true;
         }
+        $owner = $target.'/.lc-transfer';
+        $temp = $target.'/.lc-part';
         if (!file_exists($target)) {
             if (@rename($this->source, $target)) {
                 return true;
             }
-            if (!mkdir($target, 0700)) {
+            if (!mkdir($target, $plan['protected'] ? 0755 : 0700)) {
                 throw new RuntimeException('location');
             }
+            self::create($owner, $plan['name']);
+        }
+        if (is_link($owner) || !is_file($owner) || file_get_contents($owner) !== $plan['name']) {
+            throw new RuntimeException('location');
         }
         if (!file_exists($target.'/lc-package.json')) {
             $entries = $this->inventory($this->source)['files'];
@@ -191,18 +248,13 @@ final class Transfer
                 $name = substr($name, 13);
                 $file = $target.'/'.$name;
                 $this->directories($target, dirname($name));
-                if (is_link($file)) {
-                    throw new RuntimeException('package');
-                }
-                if (!is_file($file)) {
-                    $this->check($this->source.'/'.$name, $hash);
-                    self::create($file, file_get_contents($this->source.'/'.$name));
-                    if (--$limit === 0) {
-                        return false;
-                    }
+                $new = !file_exists($file);
+                $this->copyEntry($this->source.'/'.$name, $file, $hash, $temp);
+                if ($new && --$limit === 0) {
+                    return false;
                 }
             }
-            self::create($target.'/lc-package.json', file_get_contents($this->source.'/lc-package.json'));
+            $this->copyEntry($this->source.'/lc-package.json', $target.'/lc-package.json', $this->digest, $temp);
         }
         $this->verify($target);
         $inventory = $this->inventory($target);
@@ -230,7 +282,7 @@ final class Transfer
         if (is_file($this->source.'/.htaccess') && !unlink($this->source.'/.htaccess')) {
             throw new RuntimeException('write');
         }
-        return rmdir($this->source);
+        return rmdir($this->source) && unlink($owner);
     }
 
     public function directories(string $base, string $path): void
@@ -251,6 +303,7 @@ final class Transfer
         if (!$this->available() || $this->plan() !== $plan || is_dir($this->source)) {
             throw new RuntimeException('closed');
         }
+        self::create($this->public.'/.lc-installed', 'Laracloak');
         self::create($this->public.'/lc-site.php', self::PREFIX.json_encode($plan['root'], JSON_THROW_ON_ERROR));
         self::create($plan['root'].'/storage/app/private/installation.json', json_encode([
             'version' => $version, 'protected' => $plan['protected'],

@@ -4,7 +4,8 @@
 define('LARAVEL_START', microtime(true));
 ini_set('display_errors', '0');
 $pointer = __DIR__.'/lc-site.php';
-if (!file_exists($pointer) && !is_link($pointer) && is_file(__DIR__.'/lc-install.php')) {
+if (!file_exists($pointer) && !is_link($pointer) && !file_exists(__DIR__.'/.lc-installed')
+    && is_file(__DIR__.'/lc-install.php')) {
     header('Location: lc-install.php', true, 302);
     exit;
 }

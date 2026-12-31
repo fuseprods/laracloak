@@ -1,5 +1,5 @@
 <?php
-$progress = ['proof' => 1, 'location' => 2, 'move' => 2, 'database' => 3, 'stopped' => 3, 'done' => 4];
+$progress = ['proof' => 1, 'location' => 2, 'verify' => 2, 'move' => 2, 'database' => 3, 'stopped' => 3, 'done' => 4];
 ?>
 <!doctype html>
 <html lang="<?= $es ? 'es' : 'en' ?>">
@@ -47,12 +47,14 @@ summary{cursor:pointer;font-weight:650}
 <?php if ($message): ?><p class="note" role="status"><?= escape($message) ?></p><?php endif ?>
 <?php if ($step === 'done'): ?>
 <h1><?= $t('Your site is ready', 'Tu sitio está listo') ?></h1>
+<code><?= escape($plan['root']) ?></code>
 <p><?= $t('Delete any remaining ZIP and installer files. Keep a private backup of the application and its .env file.', 'Elimina el ZIP y los archivos del instalador que queden. Guarda una copia privada de la aplicación y su archivo .env.') ?></p>
 <?php foreach (['lc-install.php','lc-setup.php'] as $file): if (is_file(__DIR__.'/'.$file)): ?><code><?= $file ?></code><?php endif; endforeach ?>
-<p><?= $t('Keep lc-site.php in place.', 'Conserva lc-site.php en su ubicación.') ?></p>
+<p><?= $t('Keep lc-site.php and .lc-installed in place.', 'Conserva lc-site.php y .lc-installed en su ubicación.') ?></p>
 <a class="button" href="./login"><?= $t('Sign in', 'Iniciar sesión') ?></a>
 <?php elseif ($step === 'stopped'): ?>
 <h1><?= $t('Setup locked', 'Instalación bloqueada') ?></h1>
+<code><?= escape($plan['root']) ?></code>
 <p><?= $t('Preserve the application, environment and database. Review the migration state before recovery.', 'Conserva la aplicación, el entorno y la base de datos. Revisa las migraciones antes de recuperar el sitio.') ?></p>
 <?php else: ?>
 <form method="post">
@@ -71,22 +73,25 @@ summary{cursor:pointer;font-weight:650}
 <small><?= escape(PHP_VERSION) ?> · HTTPS · PDO MySQL</small>
 <p><?= $t('Public files will stay here. The application will move alongside the web root, into a folder with a random name. Check that no other domain serves that location.', 'Los archivos públicos se quedan aquí. La aplicación se moverá junto a la raíz web, a una carpeta de nombre aleatorio. Comprueba que ningún otro dominio publique esa ubicación.') ?></p>
 <code><?= escape(__DIR__) ?></code>
-<code><?= escape(dirname($document)) ?>/laracloak-…</code>
+<code><?= escape($transfer->privateParent()) ?>/laracloak-…</code>
 <label><?= $t('Optional parent folder', 'Carpeta contenedora opcional') ?>
 <input name="container" maxlength="80" pattern="[a-zA-Z0-9_\-]+" placeholder="<?= $t('Leave empty for automatic setup', 'Deja en blanco para la ubicación automática') ?>">
 <small><?= $t('If necessary, create a folder next to the web root and enter just its name.', 'Si hace falta, crea una carpeta junto a la raíz web e indica solo su nombre.') ?></small></label>
+<label class="check"><input name="private_confirm" type="checkbox" value="yes"><?= $t('I confirm that no site publishes the private location.', 'Confirmo que ningún sitio publica la ubicación privada.') ?></label>
 <details>
 <summary><?= $t('My host blocks private folders', 'Mi hosting bloquea las carpetas privadas') ?></summary>
 <p><?= $t('Ask your provider for access outside the web root. Only as a last resort, keep the application inside the site with HTTP access denied. Changes to server rules or other domains may expose your data.', 'Pide al proveedor acceso fuera de la raíz pública. Solo como último recurso, conserva la aplicación en el sitio con el acceso HTTP denegado. Otros dominios o cambios en el servidor podrían exponer tus datos.') ?></p>
 <label class="check"><input type="checkbox" name="protected" value="yes"><?= $t('I accept this risk and choose protected mode.', 'Acepto el riesgo y elijo el modo protegido.') ?></label>
 </details>
 <button name="action" value="prepare"><?= $t('Verify and move application', 'Comprobar y mover la aplicación') ?></button>
-<?php elseif ($step === 'move'): ?>
-<h1><?= $t('Moving files', 'Trasladando archivos') ?></h1>
-<button name="action" value="move"><?= $t('Continue', 'Continuar') ?></button>
+<?php elseif (in_array($step, ['move', 'verify'], true)): ?>
+<h1><?= $step === 'move' ? $t('Moving files', 'Trasladando archivos') : $t('Verifying files', 'Verificando archivos') ?></h1>
+<?php if (isset($_SESSION['cursor'])): ?><p><?= (int) $_SESSION['cursor'] ?> <?= $t('files verified', 'archivos verificados') ?></p><?php endif ?>
+<button name="action" value="<?= $step ?>"><?= $t('Continue', 'Continuar') ?></button>
 <?php if (!$message): ?><script nonce="<?= $nonce ?>">setTimeout(() => document.querySelector('button').click(), 250)</script><?php endif ?>
 <?php else: ?>
 <h1><?= $t('Configure your site', 'Configura tu sitio') ?></h1>
+<code><?= escape($plan['root']) ?></code>
 <?php if ($plan['protected']): ?>
 <p id="status" role="status" class="note"><?= $t('Verifying HTTP protection. JavaScript is required.', 'Verificando la protección HTTP. Es necesario activar JavaScript.') ?></p>
 <input type="hidden" name="probe">
@@ -116,11 +121,11 @@ const request = path => fetch('./' + path + '?verify=' + crypto.randomUUID(), {c
 async function verify() {
     try {
         const control = await request('robots.txt');
-        if (control.status !== 200 || !(await control.text()).includes('User-agent')) throw Error();
-        for (const file of ['composer.json','lc-package.json','vendor/autoload.php','bootstrap/app.php']) {
+        if (control.status !== 200 || (await control.text()) !== <?= json_encode(file_get_contents(__DIR__.'/robots.txt'), JSON_HEX_TAG) ?>) throw Error();
+        for (const file of ['composer.json','lc-package.json','vendor/autoload.php','bootstrap/app.php', 'lc-probe.txt','storage/logs/lc-probe.log']) {
             if ((await request(<?= json_encode($plan['name'].'/') ?> + file)).status !== 403) throw Error();
         }
-        form.elements.probe.value = form.elements.csrf.value;
+        form.elements.probe.value = <?= json_encode($_SESSION['probe']) ?>;
         form.querySelector('fieldset').disabled = form.querySelector('[value=install]').disabled = false;
         statusBox.textContent = <?= json_encode($t('Protected mode verified for this address.', 'Modo protegido verificado para esta dirección.')) ?>;
         return true;

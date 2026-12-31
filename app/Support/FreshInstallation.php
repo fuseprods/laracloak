@@ -8,14 +8,18 @@ final class FreshInstallation
     public static function available(string $root): bool
     {
         foreach (['.env', '.env.local', 'storage/installed.lock', 'bootstrap/cache/config.php',
-            'lc-site.php', 'storage/app/private/installation.json'] as $marker) {
+            'lc-site.php', '.lc-installed', 'storage/app/private/installation.json'] as $marker) {
             if (file_exists($root.'/'.$marker) || is_link($root.'/'.$marker)) {
                 return false;
             }
         }
 
         // Include environment-specific files and interrupted environment writes.
-        foreach (@scandir($root) ?: [] as $name) {
+        $entries = @scandir($root);
+        if ($entries === false) {
+            return false;
+        }
+        foreach ($entries as $name) {
             if (str_starts_with(strtolower($name), '.env.') && $name !== '.env.example') {
                 return false;
             }
