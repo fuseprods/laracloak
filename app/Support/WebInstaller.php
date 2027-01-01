@@ -45,6 +45,19 @@ class WebInstaller
 
     public function install(array $connection, array $input, string $keyFile, string $token): void
     {
+        $this->initialize($connection, $input, function () use ($keyFile, $token): void {
+            $age = is_file($keyFile) ? time() - filemtime($keyFile) : null;
+            if ($age === null || $age < 0 || $age >= 1800 || ! preg_match('/\A[a-f0-9]{64}\z/', $token)
+                || ! hash_equals($token, trim((string) @file_get_contents($keyFile, false, null, 0, 128)))) {
+                throw new DomainException('La instalación ya no está disponible.');
+            }
+        });
+        @unlink($keyFile);
+    }
+
+    /** The caller rechecks authorization and reserves the public entry point under this lock. */
+    public function initialize(array $connection, array $input, callable $reserve, ?string $public = null): void
+    {
         $email = $this->input($input, 'admin_email', 254);
         $password = $this->input($input, 'admin_password', 72);
         $url = $this->input($input, 'app_url', 2048);
@@ -67,10 +80,11 @@ class WebInstaller
             throw new DomainException('Ya hay una instalación en curso.');
         }
 
-        $stage = null;
         try {
             clearstatcache();
-            $this->ensureAvailable($keyFile, $token);
+            if (! FreshInstallation::available($this->root) || FreshInstallation::externalConfiguration()) {
+                throw new DomainException('La instalación ya no está disponible.');
+            }
             $this->checkDatabase($connection);
 
             $values = [
@@ -78,6 +92,7 @@ class WebInstaller
                 'APP_ENV' => 'production',
                 'APP_DEBUG' => 'false',
                 'APP_URL' => rtrim($url, '/'),
+                'APP_LOCALE' => ($input['locale'] ?? '') === 'es' ? 'es' : 'en',
                 'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
                 'DB_CONNECTION' => 'mysql',
                 'DB_HOST' => $connection['host'],
@@ -86,9 +101,16 @@ class WebInstaller
                 'DB_USERNAME' => $connection['username'],
                 'DB_PASSWORD' => $connection['password'],
                 'SESSION_SECURE_COOKIE' => 'true',
+                'SESSION_PATH' => rtrim($parts['path'] ?? '', '/') ?: '/',
+                'SESSION_COOKIE' => 'laracloak_'.bin2hex(random_bytes(8)),
             ];
-            $stage = $this->stageEnvironment($values);
+            $reserve();
+            // Create exactly once, before the first DDL. Keep the key on any later failure.
+            $this->writeEnvironment($values);
             $app = require $this->root.'/bootstrap/app.php';
+            if ($public !== null) {
+                $app->usePublicPath($public);
+            }
             $app->make(Kernel::class)->bootstrap();
             $app['config']->set([
                 'app.key' => $values['APP_KEY'],
@@ -103,33 +125,17 @@ class WebInstaller
             if (Artisan::call('migrate', ['--force' => true, '--seed' => true]) !== 0) {
                 throw new RuntimeException('Migrations did not complete.');
             }
-            if (! link($stage, $this->root.'/.env')) {
-                throw new RuntimeException('Could not publish the environment.');
+            if (! file_put_contents($this->root.'/storage/installed.lock', gmdate(DATE_ATOM), LOCK_EX)) {
+                throw new RuntimeException('Could not close installation.');
             }
-
-            @file_put_contents($this->root.'/storage/installed.lock', gmdate(DATE_ATOM));
-            @unlink($keyFile);
         } finally {
-            if ($stage !== null) {
-                @unlink($stage);
-            }
             fclose($lock);
         }
     }
 
-    private function ensureAvailable(string $keyFile, string $token): void
+    private function writeEnvironment(array $values): void
     {
-        if (file_exists($this->root.'/.env') || file_exists($this->root.'/storage/installed.lock')
-            || file_exists($this->root.'/bootstrap/cache/config.php')
-            || ! is_file($keyFile) || time() - filemtime($keyFile) >= 1800
-            || ! hash_equals($token, trim((string) @file_get_contents($keyFile, false, null, 0, 128)))) {
-            throw new DomainException('La instalación ya no está disponible.');
-        }
-    }
-
-    private function stageEnvironment(array $values): string
-    {
-        $path = $this->root.'/.env.install-'.bin2hex(random_bytes(16));
+        $path = $this->root.'/.env';
         $previousMask = umask(0077);
         try {
             $stream = fopen($path, 'xb');
@@ -148,14 +154,9 @@ class WebInstaller
             if (fwrite($stream, $content) !== strlen($content) || ! fflush($stream)) {
                 throw new RuntimeException('Could not write the staged environment.');
             }
-        } catch (\Throwable $error) {
+        } finally {
             fclose($stream);
-            @unlink($path);
-            throw $error;
         }
-        fclose($stream);
-
-        return $path;
     }
 
     private function input(array $input, string $key, int $maxLength): string

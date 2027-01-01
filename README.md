@@ -73,6 +73,8 @@ The system uses **polymorphic** relationships to allow full flexibility:
 
 ## 🛠️ Installation and Setup
 
+For a **new shared-hosting site**, follow the [ZIP installer guide](docs/getting_started.md#shared-hosting). Extract the prepared package in an empty directory. Never extract it over an existing installation. The GitHub source archive does not contain the production dependencies or built frontend.
+
 1. For a **new local installation**, clone the repository and run `composer setup` from its root. This checks the environment, installs PHP dependencies, creates `.env` from `.env.example`, runs `php artisan key:generate`, installs npm dependencies and builds the frontend. It runs no migrations.
 2. Configure an empty MySQL or MariaDB database in `.env`. Set `INITIAL_ADMIN_EMAIL` and a unique `INITIAL_ADMIN_PASSWORD` of 16 to 72 bytes.
 3. Confirm the target database is empty, then run `php artisan migrate --seed`.
